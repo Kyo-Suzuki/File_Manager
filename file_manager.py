@@ -463,12 +463,17 @@ class TripleStagePatchManager(QMainWindow):
                 if os.path.exists(bak_path):
                     if os.path.isdir(full_target): shutil.rmtree(full_target)
                     shutil.copy2(bak_path, full_target)
-                    self.log(f"[復旧] {rel_path} を初期状態に戻しました。")
+                    os.remove(bak_path) # 戻した後はバックアップを削除してクリーンアップ
+                    if rel_path in master_meta.get("initial_backups", {}):
+                        del master_meta["initial_backups"][rel_path]
+                    self.log(f"[復旧] {rel_path} を元に戻し、バックアップを削除しました。")
                 else:
-                    self.log(f"[警告] {rel_path} の初期バックアップ (.orig) が見つかりません。")
+                    self.log(f"[情報] {rel_path} のバックアップはありません（そのまま）。")
 
             # 履歴から削除
-            del master_meta["history"][history_id]
+            if history_id in master_meta["history"]:
+                del master_meta["history"][history_id]
+            
             with open(meta_path, "w", encoding="utf-8") as f:
                 json.dump(master_meta, f, ensure_ascii=False, indent=2)
 
