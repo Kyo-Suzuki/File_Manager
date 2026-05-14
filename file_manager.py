@@ -26,87 +26,96 @@ class TripleStagePatchManager(QMainWindow):
     def apply_styles(self):
         self.setStyleSheet("""
             QMainWindow {
-                background-color: #0f111a;
+                background-color: #f8f9fa;
             }
             QWidget {
-                color: #e0e0e0;
+                color: #212529;
                 font-family: 'Segoe UI', 'Meiryo', sans-serif;
                 font-size: 14px;
             }
             QGroupBox {
-                border: 1px solid #2d3142;
-                border-radius: 8px;
-                margin-top: 15px;
+                border: 1px solid #dee2e6;
+                border-radius: 12px;
+                margin-top: 20px;
                 font-weight: bold;
-                background-color: #1a1d2e;
+                background-color: #ffffff;
             }
             QGroupBox::title {
                 subcontrol-origin: margin;
-                left: 10px;
-                padding: 0 5px;
-                color: #00d4ff;
+                left: 15px;
+                padding: 0 10px;
+                color: #007bff;
             }
             QLineEdit {
-                background-color: #0a0c14;
-                border: 1px solid #2d3142;
-                border-radius: 4px;
-                padding: 8px;
-                color: #ffffff;
+                background-color: #ffffff;
+                border: 1px solid #ced4da;
+                border-radius: 6px;
+                padding: 10px;
+                color: #212529;
             }
             QLineEdit:focus {
-                border: 1px solid #00d4ff;
+                border: 2px solid #007bff;
+                background-color: #f0f7ff;
             }
             QPushButton {
-                background-color: #2d3142;
-                border: none;
-                border-radius: 4px;
+                background-color: #e9ecef;
+                border: 1px solid #dee2e6;
+                border-radius: 6px;
                 padding: 10px 20px;
                 font-weight: bold;
-                color: white;
+                color: #495057;
             }
             QPushButton:hover {
-                background-color: #3e445e;
+                background-color: #dee2e6;
             }
             QPushButton#btn_run {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0072ff, stop:1 #00d4ff);
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0062ff, stop:1 #00a2ff);
+                color: white;
+                border: none;
             }
             QPushButton#btn_run:hover {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0082ff, stop:1 #00e4ff);
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0052ee, stop:1 #0092ee);
             }
             QPushButton#btn_rollback {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #d31027, stop:1 #ea384d);
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #ff4b2b, stop:1 #ff416c);
+                color: white;
+                border: none;
             }
             QPushButton#btn_rollback:hover {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #e32037, stop:1 #fa485d);
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #ee3b1b, stop:1 #ee315c);
             }
             QListWidget {
-                background-color: #0a0c14;
-                border: 1px solid #2d3142;
+                background-color: #ffffff;
+                border: 1px solid #dee2e6;
                 border-radius: 8px;
                 padding: 5px;
                 outline: none;
             }
             QListWidget::item {
-                padding: 10px;
-                border-bottom: 1px solid #1a1d2e;
+                padding: 12px;
+                border-bottom: 1px solid #f1f3f5;
+                border-radius: 4px;
+                margin: 2px;
             }
             QListWidget::item:selected {
-                background-color: #2d3142;
-                color: #00d4ff;
-                border-left: 3px solid #00d4ff;
+                background-color: #e7f1ff;
+                color: #0056b3;
+                font-weight: bold;
+                border-left: 4px solid #007bff;
             }
             QListWidget::item:hover {
-                background-color: #1a1d2e;
+                background-color: #f8f9fa;
             }
             QPlainTextEdit {
-                background-color: #05070a;
-                border: 1px solid #2d3142;
+                background-color: #ffffff;
+                border: 1px solid #dee2e6;
                 border-radius: 8px;
-                color: #8b949e;
+                color: #495057;
                 font-family: 'Consolas', monospace;
                 font-size: 12px;
             }
         """)
+
 
     def init_ui(self):
         central_widget = QWidget()
