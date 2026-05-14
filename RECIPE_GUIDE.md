@@ -32,18 +32,18 @@
 ## 2. 実行ステップの定義 (Steps)
 
 ### A. ディレクトリ同期 (`copy_directory`)
-アセット倉庫（ファイルバンク）から、定義済みの構造をターゲットへ物理コピーします。
+指定したディレクトリの構造をターゲットへ物理コピーします。
 
 ```json
 {
   "action": "copy_directory",
-  "source_relative": "Templates/Base_Config",
+  "source": "E:/Master_Repo/Base_System/core_files",
   "destination_relative": "config"
 }
 ```
-*   **source_relative**: ファイルバンク（倉庫）内の相対ソースパス。
+*   **source** (または **source_relative**): コピー元データの絶対パス（フルパス）を直接指定します。
 *   **destination_relative**: `target_root` 内の展開先相対パス。
-*   **仕様**: 展開先に既存のデータがある場合は削除され、倉庫の内容で完全に同期されます。
+*   **仕様**: 展開先に既存のデータがある場合は削除され、指定したソースの内容で完全に同期されます。
 
 ### B. 文字列置換 (`text_replace`)
 展開後のファイルに含まれる特定のトークンを、環境固有の値に書き換えます。

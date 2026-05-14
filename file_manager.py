@@ -170,7 +170,7 @@ class TripleStagePatchManager(QMainWindow):
         right_column = QVBoxLayout()
 
         # 引数入力
-        arg_group = QGroupBox("パッチ構成（引数とアセット倉庫）")
+        arg_group = QGroupBox("パッチ構成（引数）")
         arg_layout = QVBoxLayout(arg_group)
         
         arg_layout.addWidget(QLabel("注入する引数（$1）:"))
@@ -180,20 +180,7 @@ class TripleStagePatchManager(QMainWindow):
         self.txt_argument.setStyleSheet("font-size: 18px; font-weight: bold; color: #007bff;")
         self.txt_argument.textChanged.connect(self.resolve_target_path)
         arg_layout.addWidget(self.txt_argument)
-
-        # ファイルバンク選択（コンパクトに配置）
-        arg_layout.addSpacing(10)
-        arg_layout.addWidget(QLabel("アセット倉庫（ファイルバンク）:"))
-        bank_row = QHBoxLayout()
-        self.txt_bank = QLineEdit()
-        self.txt_bank.setPlaceholderText("共通フォルダを選択...")
-        btn_bank = QPushButton("選択")
-        btn_bank.setFixedWidth(80)
-        btn_bank.clicked.connect(self.browse_bank)
-        bank_row.addWidget(self.txt_bank)
-        bank_row.addWidget(btn_bank)
-        arg_layout.addLayout(bank_row)
-
+        
         right_column.addWidget(arg_group)
 
         # ターゲットパス（内部保持用、表示はしない）
@@ -233,10 +220,6 @@ class TripleStagePatchManager(QMainWindow):
         main_layout.addLayout(right_column, 3)
 
     # ---- 共通ロジック：ファイルブラウザ ----
-    def browse_bank(self):
-        dir_path = QFileDialog.getExistingDirectory(self, "ファイルバンク選択")
-        if dir_path: self.txt_bank.setText(os.path.normpath(dir_path))
-
     def browse_recipe_dir(self):
         dir_path = QFileDialog.getExistingDirectory(self, "レシピ保存先フォルダ選択")
         if dir_path:
@@ -335,14 +318,13 @@ class TripleStagePatchManager(QMainWindow):
     # ---- コアロジック：パッチ実行・復元エンジン ----
     def run_patch(self):
         target_root = self.txt_target.text()
-        bank_root = self.txt_bank.text()
         argument = self.txt_argument.text().strip()
         
         selected_items = self.lst_recipes.selectedItems()
         if not selected_items:
             QMessageBox.warning(self, "警告", "レシピを選択してください。")
             return
-        if not target_root or not bank_root or not argument:
+        if not target_root or not argument:
             QMessageBox.warning(self, "警告", "すべての項目を入力してください。")
             return
 
@@ -381,9 +363,13 @@ class TripleStagePatchManager(QMainWindow):
                 action = step.get("action")
                 if action == "copy_directory":
                     rel_dst = step.get("destination_relative")
-                    src = os.path.join(bank_root, step.get("source_relative"))
+                    # レシピ内のパスを直接コピー元として使用する
+                    src = step.get("source") or step.get("source_relative")
                     dst = os.path.join(target_root, rel_dst)
-                    if not os.path.exists(src): raise FileNotFoundError(f"ソース不在: {src}")
+                    
+                    if not src or not os.path.exists(src): 
+                        raise FileNotFoundError(f"ソース不在: {src}")
+                    
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
                     if os.path.exists(dst): shutil.rmtree(dst)
                     shutil.copytree(src, dst)
