@@ -136,7 +136,7 @@ class TripleStagePatchManager(QMainWindow):
         
         recipe_dir_picker = QHBoxLayout()
         self.txt_recipe_dir = QLineEdit()
-        self.txt_recipe_dir.setPlaceholderText("*.init.json が格納されているフォルダを選択...")
+        self.txt_recipe_dir.setPlaceholderText("*.json が格納されているフォルダを選択...")
         btn_recipe_dir = QPushButton("開く")
         btn_recipe_dir.setFixedWidth(80)
         btn_recipe_dir.clicked.connect(self.browse_recipe_dir)
@@ -244,11 +244,11 @@ class TripleStagePatchManager(QMainWindow):
             return
         
         for file in os.listdir(recipe_dir):
-            if file.endswith(".json"): # .init.json だけでなく .json 全般を対象にする
+            if file.endswith(".json"):
                 item = QListWidgetItem(file)
                 item.setData(Qt.UserRole, os.path.join(recipe_dir, file))
                 self.lst_recipes.addItem(item)
-        self.log(f"レシピフォルダから {self.lst_recipes.count()} 件を読み込みました。")
+        self.log(f"レシピを {self.lst_recipes.count()} 件読み込みました。")
 
     def on_recipe_selected(self):
         selected_items = self.lst_recipes.selectedItems()
@@ -272,24 +272,21 @@ class TripleStagePatchManager(QMainWindow):
                 recipe_data = json.load(f)
                 target_template = recipe_data.get("target_root", "")
             
-            # $1 を現在の引数で置換（パス自体に引数が含まれるケースに対応）
             resolved_path = target_template.replace("$1", argument)
             self.txt_target.setText(os.path.normpath(resolved_path) if resolved_path else "")
-            
-            # パスが決まったので履歴をリロード
             self.reload_history_list()
         except Exception as e:
-            self.log(f"ターゲットパスの解析失敗: {str(e)}")
+            self.log(f"ターゲットパス解析エラー: {str(e)}")
             self.txt_target.clear()
 
     def reload_history_list(self):
-        # パスが解決されていない場合は履歴を出さない
+        """現在のターゲットフォルダにあるメタデータから、選択中レシピの履歴を表示する"""
         target_root = self.txt_target.text()
+        self.lst_history.clear()
+        
         if not target_root:
-            self.lst_history.clear()
             return
 
-        self.lst_history.clear()
         selected_recipes = self.lst_recipes.selectedItems()
         if not selected_recipes:
             return
@@ -319,7 +316,7 @@ class TripleStagePatchManager(QMainWindow):
                     match_count += 1
             
             if match_count > 0:
-                self.log(f"適用先から {match_count} 件の履歴を読み込みました。")
+                self.log(f"履歴を {match_count} 件読み込みました。")
         except Exception as e:
             self.log(f"履歴読み込みエラー: {str(e)}")
 
@@ -327,7 +324,7 @@ class TripleStagePatchManager(QMainWindow):
         timestamp = datetime.now().strftime("%H:%M:%S")
         self.txt_log.appendPlainText(f"[{timestamp}] {text}")
 
-    # ---- コアロジック：パッチ実行エンジン ----
+    # ---- コアロジック：パッチ実行・復元エンジン ----
     def run_patch(self):
         target_root = self.txt_target.text()
         bank_root = self.txt_bank.text()
@@ -335,17 +332,17 @@ class TripleStagePatchManager(QMainWindow):
         
         selected_items = self.lst_recipes.selectedItems()
         if not selected_items:
-            QMessageBox.warning(self, "警告", "型紙（レシピ）を選択してください。")
+            QMessageBox.warning(self, "警告", "レシピを選択してください。")
             return
         if not target_root or not bank_root or not argument:
-            QMessageBox.warning(self, "警告", "すべてのパスと引数を入力してください。")
+            QMessageBox.warning(self, "警告", "すべての項目を入力してください。")
             return
 
         recipe_path = selected_items[0].data(Qt.UserRole)
         history_id = f"PATCH_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
         
         self.log("----------------------------------------")
-        self.log(f"パッチ適用を開始します。ID: {history_id}")
+        self.log(f"パッチ適用開始 ID: {history_id}")
 
         try:
             with open(recipe_path, "r", encoding="utf-8") as f:
@@ -353,8 +350,6 @@ class TripleStagePatchManager(QMainWindow):
             
             concrete_recipe_str = recipe_raw_str.replace("$1", argument)
             recipe = json.loads(concrete_recipe_str)
-            
-            self.log(f"レシピ『{recipe.get('recipe_name', '未定義')}』を具現化しました。")
             encoding = recipe.get("encoding", "shift_jis")
 
             meta_path = os.path.join(target_root, self.META_FILE_NAME)
@@ -371,57 +366,42 @@ class TripleStagePatchManager(QMainWindow):
                 "status": "success"
             }
 
-            steps = recipe.get("steps", [])
-            for step in steps:
+            for step in recipe.get("steps", []):
                 action = step.get("action")
-
                 if action == "copy_directory":
-                    src_sub = step.get("source_relative")
-                    dst_sub = step.get("destination_relative")
-                    full_src = os.path.join(bank_root, src_sub)
-                    full_dst = os.path.join(target_root, dst_sub)
-                    
-                    if not os.path.exists(full_src):
-                        raise FileNotFoundError(f"ソースが見つかりません: {src_sub}")
-                    
-                    self.log(f"[同期] {dst_sub} を配置中...")
-                    os.makedirs(os.path.dirname(full_dst), exist_ok=True)
-                    if os.path.exists(full_dst):
-                        shutil.rmtree(full_dst)
-                    shutil.copytree(full_src, full_dst)
+                    src = os.path.join(bank_root, step.get("source_relative"))
+                    dst = os.path.join(target_root, step.get("destination_relative"))
+                    if not os.path.exists(src): raise FileNotFoundError(f"ソース不在: {src}")
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    if os.path.exists(dst): shutil.rmtree(dst)
+                    shutil.copytree(src, dst)
+                    self.log(f"[同期] {step.get('destination_relative')} 完了")
 
                 elif action == "text_replace":
-                    target_relative = step.get("target_file")
-                    full_target = os.path.join(target_root, target_relative)
-                    
-                    if not os.path.exists(full_target):
-                        raise FileNotFoundError(f"ファイルが見つかりません: {target_relative}")
+                    rel_target = step.get("target_file")
+                    full_target = os.path.join(target_root, rel_target)
+                    if not os.path.exists(full_target): raise FileNotFoundError(f"ファイル不在: {rel_target}")
                     
                     bak_path = full_target + ".orig"
                     if not os.path.exists(bak_path):
                         shutil.copy2(full_target, bak_path)
-                        master_meta["initial_backups"][target_relative] = bak_path
-                        self.log(f"[バックアップ] 初期状態を保存しました: {target_relative}")
-
+                        master_meta["initial_backups"][rel_target] = bak_path
+                    
                     with open(full_target, "r", encoding=encoding, errors="ignore") as f:
-                        file_content = f.read()
-
-                    replacements = step.get("replacements", [])
-                    for find_str, replace_str in replacements:
-                        file_content = file_content.replace(find_str, replace_str)
-
+                        content = f.read()
+                    for find_str, replace_str in step.get("replacements", []):
+                        content = content.replace(find_str, replace_str)
                     with open(full_target, "w", encoding=encoding, newline="") as f:
-                        f.write(file_content)
-                    self.log(f"[置換] {target_relative} を更新しました。")
+                        f.write(content)
+                    self.log(f"[置換] {rel_target} 完了")
 
             master_meta["history"][history_id] = current_entry
-            master_meta["last_applied_id"] = history_id
-
             with open(meta_path, "w", encoding="utf-8") as f:
                 json.dump(master_meta, f, ensure_ascii=False, indent=2)
 
-            self.log("➔ パッチ適用が正常に完了しました。")
-            self.reload_history_list() # 適用直後に履歴を即時更新
+            self.log("➔ パッチ適用完了。")
+            self.reload_history_list()
+            QApplication.processEvents() # 即座にUI反映
             QMessageBox.information(self, "完了", f"パッチを適用しました。\nID: {history_id}\n引数: {argument}")
 
         except Exception as e:
@@ -433,181 +413,32 @@ class TripleStagePatchManager(QMainWindow):
         meta_path = os.path.join(target_root, self.META_FILE_NAME)
 
         if not target_root or not os.path.exists(meta_path):
-            QMessageBox.warning(self, "復元不可", "復元に必要な履歴が見つかりません。")
+            QMessageBox.warning(self, "復元不可", "履歴が見つかりません。")
             return
 
         self.log("----------------------------------------")
-        self.log("初期状態への復元を開始します...")
+        self.log("初期状態への復元を開始...")
 
         try:
             with open(meta_path, "r", encoding="utf-8") as f:
                 master_meta = json.load(f)
 
-            initial_backups = master_meta.get("initial_backups", {})
-            for rel_path, bak_path in initial_backups.items():
+            for rel_path, bak_path in master_meta.get("initial_backups", {}).items():
                 full_target = os.path.join(target_root, rel_path)
                 if os.path.exists(bak_path):
                     shutil.copy2(bak_path, full_target)
                     os.remove(bak_path)
-                    self.log(f"[復元] {rel_path} を元に戻しました。")
+                    self.log(f"[復元] {rel_path} 完了")
 
             os.remove(meta_path)
-            self.log("➔ 初期状態への復元が完了しました。")
+            self.log("➔ 復元完了。")
             self.reload_history_list()
+            QApplication.processEvents() # 即座にUI反映
             QMessageBox.information(self, "完了", "初期状態に復元しました。")
 
         except Exception as e:
             self.log(f"❌ 復元失敗: {str(e)}")
-            QMessageBox.critical(self, "エラー", f"復元中にエラーが発生しました:\n{str(e)}")
-
-    # ---- コアロジック：パッチ実行エンジン ----
-    def run_patch(self):
-        target_root = self.txt_target.text()
-        bank_root = self.txt_bank.text()
-        argument = self.txt_argument.text().strip()
-        
-        selected_items = self.lst_recipes.selectedItems()
-        if not selected_items:
-            QMessageBox.warning(self, "警告", "適用するレシピ（型紙）を選択してください。")
-            return
-        if not target_root or not bank_root or not argument:
-            QMessageBox.warning(self, "警告", "すべてのパスと引数を正しく入力してください。")
-            return
-
-        recipe_path = selected_items[0].data(Qt.UserRole)
-        
-        # 固有の履歴IDを生成 (タイムスタンプベース)
-        history_id = f"PATCH_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-        
-        self.log("----------------------------------------")
-        self.log(f"新規パッチ実行 ID: 【{history_id}】")
-        self.log(f"注入引数: {argument}")
-
-        try:
-            with open(recipe_path, "r", encoding="utf-8") as f:
-                recipe_raw_str = f.read()
-            
-            concrete_recipe_str = recipe_raw_str.replace("$1", argument)
-            recipe = json.loads(concrete_recipe_str)
-            
-            self.log(f"レシピ『{recipe.get('recipe_name', '未定義')}』を具現化しました。")
-            encoding = recipe.get("encoding", "shift_jis")
-
-            # 既存のメタデータを読み込む（存在する場合）
-            meta_path = os.path.join(target_root, self.META_FILE_NAME)
-            if os.path.exists(meta_path):
-                with open(meta_path, "r", encoding="utf-8") as f:
-                    master_meta = json.load(f)
-            else:
-                master_meta = {"history": {}, "initial_backups": {}}
-
-            # 今回の適用内容を作成
-            current_entry = {
-                "timestamp": datetime.now().isoformat(),
-                "recipe_name": recipe.get("recipe_name"),
-                "argument": argument,
-                "status": "success"
-            }
-
-            steps = recipe.get("steps", [])
-            for step in steps:
-                action = step.get("action")
-
-                if action == "copy_directory":
-                    src_sub = step.get("source_relative")
-                    dst_sub = step.get("destination_relative")
-                    
-                    full_src = os.path.join(bank_root, src_sub)
-                    full_dst = os.path.join(target_root, dst_sub)
-                    
-                    if not os.path.exists(full_src):
-                        raise FileNotFoundError(f"バンク内にソースが見つかりません: {src_sub}")
-                    
-                    self.log(f"[同期] {dst_sub} を配置中...")
-                    os.makedirs(os.path.dirname(full_dst), exist_ok=True)
-                    
-                    if os.path.exists(full_dst):
-                        shutil.rmtree(full_dst)
-                    shutil.copytree(full_src, full_dst)
-
-                elif action == "text_replace":
-                    target_relative = step.get("target_file")
-                    full_target = os.path.join(target_root, target_relative)
-                    
-                    if not os.path.exists(full_target):
-                        raise FileNotFoundError(f"ファイルが見つかりません: {target_relative}")
-                    
-                    # 工場出荷時状態（.orig）の永久保存
-                    bak_path = full_target + ".orig"
-                    if not os.path.exists(bak_path):
-                        shutil.copy2(full_target, bak_path)
-                        master_meta["initial_backups"][target_relative] = bak_path
-                        self.log(f"[保護] 初期状態をバックアップしました: {target_relative}.orig")
-
-                    with open(full_target, "r", encoding=encoding, errors="ignore") as f:
-                        file_content = f.read()
-
-                    replacements = step.get("replacements", [])
-                    for find_str, replace_str in replacements:
-                        file_content = file_content.replace(find_str, replace_str)
-
-                    with open(full_target, "w", encoding=encoding, newline="") as f:
-                        f.write(file_content)
-                    self.log(f"[更新] {target_relative} を書き換えました。")
-
-            # 履歴をマスターに登録
-            master_meta["history"][history_id] = current_entry
-            master_meta["last_applied_id"] = history_id
-
-            with open(meta_path, "w", encoding="utf-8") as f:
-                json.dump(master_meta, f, ensure_ascii=False, indent=2)
-
-            self.log(f"➔ 【完了】履歴ID: {history_id} として記録されました。")
-            QMessageBox.information(self, "完了", f"パッチ適用に成功しました。\nID: {history_id}\n引数: {argument}")
-
-        except Exception as e:
-            self.log(f"❌ 処理中断: {str(e)}")
-            QMessageBox.critical(self, "エラー", f"実行に失敗しました:\n{str(e)}")
-
-
-    def run_rollback(self):
-        target_root = self.txt_target.text()
-        meta_path = os.path.join(target_root, self.META_FILE_NAME)
-
-        if not target_root or not os.path.exists(meta_path):
-            QMessageBox.warning(self, "復元不可", "ターゲットルート内に過去の履歴（.patch_meta.json）が見つかりません。")
-            return
-
-        self.log("----------------------------------------")
-        self.log("ロールバック（全復元）処理を開始します...")
-
-        try:
-            with open(meta_path, "r", encoding="utf-8") as f:
-                master_meta = json.load(f)
-
-            # initial_backups に記録されたファイルを元に戻す
-            initial_backups = master_meta.get("initial_backups", {})
-            if not initial_backups:
-                self.log("[情報] 復元対象のバックアップファイルが記録されていません。")
-            
-            for rel_path, bak_path in initial_backups.items():
-                full_target = os.path.join(target_root, rel_path)
-                if os.path.exists(bak_path):
-                    shutil.copy2(bak_path, full_target)
-                    os.remove(bak_path)  # .orig を削除
-                    self.log(f"[復元] {rel_path} を初期状態に戻しました。")
-                else:
-                    self.log(f"[警告] バックアップが見つかりません: {rel_path}.orig")
-
-            # メタデータ自体を削除（クリーンアップ）
-            os.remove(meta_path)
-            self.log("➔ 【復元完了】すべての変更を破棄し、初期状態に跡形もなく戻しました。")
-            QMessageBox.information(self, "復元完了", "パッチ適用前のクリーンな状態に復元しました。")
-
-        except Exception as e:
-            self.log(f"❌ 復元失敗: {str(e)}")
-            QMessageBox.critical(self, "エラー", f"復元中に問題が発生しました:\n{str(e)}")
-
+            QMessageBox.critical(self, "エラー", f"復元失敗:\n{str(e)}")
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
