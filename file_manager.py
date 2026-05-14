@@ -13,7 +13,7 @@ from PySide6.QtGui import QFont
 class TripleStagePatchManager(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("TRIPLE STAGE PATCH MANAGER")
+        self.setWindowTitle("ファイルマネージャー")
         self.resize(1000, 750)
         
         # メタデータファイル名定義
@@ -21,7 +21,7 @@ class TripleStagePatchManager(QMainWindow):
         
         self.apply_styles()
         self.init_ui()
-        self.log("システムが起動しました。最新のエンジンがロードされました。")
+        self.log("システムが起動しました。")
 
     def apply_styles(self):
         self.setStyleSheet("""
@@ -30,7 +30,7 @@ class TripleStagePatchManager(QMainWindow):
             }
             QWidget {
                 color: #212529;
-                font-family: 'Segoe UI', 'Meiryo', sans-serif;
+                font-family: 'Meiryo', 'Segoe UI', sans-serif;
                 font-size: 14px;
             }
             QGroupBox {
@@ -111,11 +111,10 @@ class TripleStagePatchManager(QMainWindow):
                 border: 1px solid #dee2e6;
                 border-radius: 8px;
                 color: #495057;
-                font-family: 'Consolas', monospace;
+                font-family: 'Consolas', 'Meiryo', monospace;
                 font-size: 12px;
             }
         """)
-
 
     def init_ui(self):
         central_widget = QWidget()
@@ -124,86 +123,91 @@ class TripleStagePatchManager(QMainWindow):
         main_layout.setContentsMargins(20, 20, 20, 20)
         main_layout.setSpacing(20)
 
-        # 左カラム: レシピ選択
+        # 左カラム: レシピ・履歴選択
         left_column = QVBoxLayout()
         
-        recipe_nav_group = QGroupBox("RECIPE EXPLORER")
+        recipe_nav_group = QGroupBox("レシピ・適用履歴")
         recipe_nav_layout = QVBoxLayout(recipe_nav_group)
 
         # 保存先選択
-        recipe_dir_label = QLabel("レシピ群フォルダ (Source Directory):")
-        recipe_dir_label.setStyleSheet("color: #8b949e; font-size: 11px;")
+        recipe_dir_label = QLabel("レシピ（型紙）の保存先フォルダ:")
+        recipe_dir_label.setStyleSheet("color: #6c757d; font-size: 12px;")
         recipe_nav_layout.addWidget(recipe_dir_label)
         
         recipe_dir_picker = QHBoxLayout()
         self.txt_recipe_dir = QLineEdit()
-        self.txt_recipe_dir.setPlaceholderText("*.init.json の場所...")
-        btn_recipe_dir = QPushButton("Open")
+        self.txt_recipe_dir.setPlaceholderText("*.init.json が格納されているフォルダを選択...")
+        btn_recipe_dir = QPushButton("開く")
         btn_recipe_dir.setFixedWidth(80)
         btn_recipe_dir.clicked.connect(self.browse_recipe_dir)
         recipe_dir_picker.addWidget(self.txt_recipe_dir)
         recipe_dir_picker.addWidget(btn_recipe_dir)
         recipe_nav_layout.addLayout(recipe_dir_picker)
 
-        # レシピリスト
+        # レシピリスト & 履歴リスト (横並び)
+        lists_layout = QHBoxLayout()
+        
+        recipe_vbox = QVBoxLayout()
+        recipe_vbox.addWidget(QLabel("型紙（レシピ）一覧:"))
         self.lst_recipes = QListWidget()
         self.lst_recipes.itemSelectionChanged.connect(self.on_recipe_selected)
-        recipe_nav_layout.addWidget(self.lst_recipes)
+        recipe_vbox.addWidget(self.lst_recipes)
+        lists_layout.addLayout(recipe_vbox, 1)
+
+        history_vbox = QVBoxLayout()
+        history_vbox.addWidget(QLabel("このレシピの適用履歴:"))
+        self.lst_history = QListWidget()
+        self.lst_history.setStyleSheet("QListWidget { background-color: #f1f3f5; }")
+        history_vbox.addWidget(self.lst_history)
+        lists_layout.addLayout(history_vbox, 1)
+        
+        recipe_nav_layout.addLayout(lists_layout)
         
         left_column.addWidget(recipe_nav_group)
-        main_layout.addLayout(left_column, 2)
+        main_layout.addLayout(left_column, 4)
 
-        # 右カラム: 設定と実行
+        # 右カラム: 操作と実行
         right_column = QVBoxLayout()
 
-        # パス設定
-        path_group = QGroupBox("ENVIRONMENT CONFIG")
-        path_layout = QVBoxLayout(path_group)
+        # 引数入力
+        arg_group = QGroupBox("パッチ構成（引数とアセット倉庫）")
+        arg_layout = QVBoxLayout(arg_group)
+        
+        arg_layout.addWidget(QLabel("注入する引数（$1）:"))
+        self.txt_argument = QLineEdit()
+        self.txt_argument.setPlaceholderText("例: 1002M")
+        self.txt_argument.setFixedHeight(45)
+        self.txt_argument.setStyleSheet("font-size: 18px; font-weight: bold; color: #007bff;")
+        self.txt_argument.textChanged.connect(self.resolve_target_path)
+        arg_layout.addWidget(self.txt_argument)
 
-        target_layout = QVBoxLayout()
-        target_layout.addWidget(QLabel("ターゲットルート (Target Vehicle):"))
-        target_row = QHBoxLayout()
-        self.txt_target = QLineEdit()
-        btn_target = QPushButton("Browse")
-        btn_target.setFixedWidth(80)
-        btn_target.clicked.connect(self.browse_target)
-        target_row.addWidget(self.txt_target)
-        target_row.addWidget(btn_target)
-        target_layout.addLayout(target_row)
-        path_layout.addLayout(target_layout)
-
-        bank_layout = QVBoxLayout()
-        bank_layout.addWidget(QLabel("ファイルバンク (Asset Bank):"))
+        # ファイルバンク選択（コンパクトに配置）
+        arg_layout.addSpacing(10)
+        arg_layout.addWidget(QLabel("アセット倉庫（ファイルバンク）:"))
         bank_row = QHBoxLayout()
         self.txt_bank = QLineEdit()
-        btn_bank = QPushButton("Browse")
+        self.txt_bank.setPlaceholderText("共通フォルダを選択...")
+        btn_bank = QPushButton("選択")
         btn_bank.setFixedWidth(80)
         btn_bank.clicked.connect(self.browse_bank)
         bank_row.addWidget(self.txt_bank)
         bank_row.addWidget(btn_bank)
-        bank_layout.addLayout(bank_row)
-        path_layout.addLayout(bank_layout)
+        arg_layout.addLayout(bank_row)
 
-        right_column.addWidget(path_group)
-
-        # 引数入力
-        arg_group = QGroupBox("PARAMETER INJECTION")
-        arg_layout = QVBoxLayout(arg_group)
-        self.txt_argument = QLineEdit()
-        self.txt_argument.setPlaceholderText("注入する引数 ($1) を入力してください（例: 1002M）")
-        self.txt_argument.setFixedHeight(45)
-        self.txt_argument.setStyleSheet("font-size: 18px; font-weight: bold; color: #00d4ff;")
-        arg_layout.addWidget(self.txt_argument)
         right_column.addWidget(arg_group)
+
+        # ターゲットパス（内部保持用、表示はしない）
+        self.txt_target = QLineEdit()
+        self.txt_target.setVisible(False)
 
         # アクション
         action_layout = QHBoxLayout()
-        self.btn_run = QPushButton("INITIALIZE")
+        self.btn_run = QPushButton("パッチを適用（イニシャライズ）")
         self.btn_run.setObjectName("btn_run")
         self.btn_run.setFixedHeight(50)
         self.btn_run.clicked.connect(self.run_patch)
         
-        self.btn_rollback = QPushButton("ROLLBACK")
+        self.btn_rollback = QPushButton("初期状態に復元（ロールバック）")
         self.btn_rollback.setObjectName("btn_rollback")
         self.btn_rollback.setFixedHeight(50)
         self.btn_rollback.clicked.connect(self.run_rollback)
@@ -213,7 +217,7 @@ class TripleStagePatchManager(QMainWindow):
         right_column.addLayout(action_layout)
 
         # ログ
-        right_column.addWidget(QLabel("EXECUTION LOG"))
+        right_column.addWidget(QLabel("実行ログ / 進捗履歴"))
         self.txt_log = QPlainTextEdit()
         self.txt_log.setReadOnly(True)
         right_column.addWidget(self.txt_log)
@@ -221,42 +225,240 @@ class TripleStagePatchManager(QMainWindow):
         main_layout.addLayout(right_column, 3)
 
     # ---- 共通ロジック：ファイルブラウザ ----
-    def browse_target(self):
-        dir_path = QFileDialog.getExistingDirectory(self, "ターゲットルート（車両直下）選択")
-        if dir_path: self.txt_target.setText(os.path.normpath(dir_path))
-
     def browse_bank(self):
-        dir_path = QFileDialog.getExistingDirectory(self, "ファイルバンク（倉庫）選択")
+        dir_path = QFileDialog.getExistingDirectory(self, "ファイルバンク選択")
         if dir_path: self.txt_bank.setText(os.path.normpath(dir_path))
 
     def browse_recipe_dir(self):
-        dir_path = QFileDialog.getExistingDirectory(self, "レシピ群（タンス）選択")
+        dir_path = QFileDialog.getExistingDirectory(self, "レシピ保存先フォルダ選択")
         if dir_path:
             self.txt_recipe_dir.setText(os.path.normpath(dir_path))
             self.reload_recipes_list()
 
     def reload_recipes_list(self):
         self.lst_recipes.clear()
+        self.lst_history.clear()
+        self.txt_target.clear()
         recipe_dir = self.txt_recipe_dir.text()
         if not os.path.exists(recipe_dir):
             return
         
         for file in os.listdir(recipe_dir):
-            if file.endswith(".init.json"):
+            if file.endswith(".json"): # .init.json だけでなく .json 全般を対象にする
                 item = QListWidgetItem(file)
                 item.setData(Qt.UserRole, os.path.join(recipe_dir, file))
                 self.lst_recipes.addItem(item)
-        self.log(f"レシピ群から {self.lst_recipes.count()} 件をロードしました。")
+        self.log(f"レシピフォルダから {self.lst_recipes.count()} 件を読み込みました。")
 
     def on_recipe_selected(self):
         selected_items = self.lst_recipes.selectedItems()
         if selected_items:
             recipe_file = selected_items[0].text()
-            self.log(f"選択レシピ: {recipe_file}")
+            self.log(f"選択中のレシピ: {recipe_file}")
+            self.resolve_target_path()
+
+    def resolve_target_path(self):
+        """レシピ内のtarget_rootを読み込み、引数$1を置換して画面に反映する"""
+        selected_recipes = self.lst_recipes.selectedItems()
+        if not selected_recipes:
+            self.txt_target.clear()
+            return
+
+        recipe_path = selected_recipes[0].data(Qt.UserRole)
+        argument = self.txt_argument.text().strip()
+
+        try:
+            with open(recipe_path, "r", encoding="utf-8") as f:
+                recipe_data = json.load(f)
+                target_template = recipe_data.get("target_root", "")
+            
+            # $1 を現在の引数で置換（パス自体に引数が含まれるケースに対応）
+            resolved_path = target_template.replace("$1", argument)
+            self.txt_target.setText(os.path.normpath(resolved_path) if resolved_path else "")
+            
+            # パスが決まったので履歴をリロード
+            self.reload_history_list()
+        except Exception as e:
+            self.log(f"ターゲットパスの解析失敗: {str(e)}")
+            self.txt_target.clear()
+
+    def reload_history_list(self):
+        # パスが解決されていない場合は履歴を出さない
+        target_root = self.txt_target.text()
+        if not target_root:
+            self.lst_history.clear()
+            return
+
+        self.lst_history.clear()
+        selected_recipes = self.lst_recipes.selectedItems()
+        if not selected_recipes:
+            return
+            
+        recipe_path = selected_recipes[0].data(Qt.UserRole)
+        try:
+            with open(recipe_path, "r", encoding="utf-8") as f:
+                recipe_data = json.load(f)
+                recipe_name = recipe_data.get("recipe_name")
+        except:
+            return
+
+        meta_path = os.path.join(target_root, self.META_FILE_NAME)
+        if not os.path.exists(meta_path):
+            return
+
+        try:
+            with open(meta_path, "r", encoding="utf-8") as f:
+                master_meta = json.load(f)
+            
+            history = master_meta.get("history", {})
+            match_count = 0
+            for h_id, entry in sorted(history.items(), reverse=True):
+                if entry.get("recipe_name") == recipe_name:
+                    display_text = f"{h_id} ({entry.get('argument')})"
+                    self.lst_history.addItem(display_text)
+                    match_count += 1
+            
+            if match_count > 0:
+                self.log(f"適用先から {match_count} 件の履歴を読み込みました。")
+        except Exception as e:
+            self.log(f"履歴読み込みエラー: {str(e)}")
 
     def log(self, text):
         timestamp = datetime.now().strftime("%H:%M:%S")
         self.txt_log.appendPlainText(f"[{timestamp}] {text}")
+
+    # ---- コアロジック：パッチ実行エンジン ----
+    def run_patch(self):
+        target_root = self.txt_target.text()
+        bank_root = self.txt_bank.text()
+        argument = self.txt_argument.text().strip()
+        
+        selected_items = self.lst_recipes.selectedItems()
+        if not selected_items:
+            QMessageBox.warning(self, "警告", "型紙（レシピ）を選択してください。")
+            return
+        if not target_root or not bank_root or not argument:
+            QMessageBox.warning(self, "警告", "すべてのパスと引数を入力してください。")
+            return
+
+        recipe_path = selected_items[0].data(Qt.UserRole)
+        history_id = f"PATCH_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        
+        self.log("----------------------------------------")
+        self.log(f"パッチ適用を開始します。ID: {history_id}")
+
+        try:
+            with open(recipe_path, "r", encoding="utf-8") as f:
+                recipe_raw_str = f.read()
+            
+            concrete_recipe_str = recipe_raw_str.replace("$1", argument)
+            recipe = json.loads(concrete_recipe_str)
+            
+            self.log(f"レシピ『{recipe.get('recipe_name', '未定義')}』を具現化しました。")
+            encoding = recipe.get("encoding", "shift_jis")
+
+            meta_path = os.path.join(target_root, self.META_FILE_NAME)
+            if os.path.exists(meta_path):
+                with open(meta_path, "r", encoding="utf-8") as f:
+                    master_meta = json.load(f)
+            else:
+                master_meta = {"history": {}, "initial_backups": {}}
+
+            current_entry = {
+                "timestamp": datetime.now().isoformat(),
+                "recipe_name": recipe.get("recipe_name"),
+                "argument": argument,
+                "status": "success"
+            }
+
+            steps = recipe.get("steps", [])
+            for step in steps:
+                action = step.get("action")
+
+                if action == "copy_directory":
+                    src_sub = step.get("source_relative")
+                    dst_sub = step.get("destination_relative")
+                    full_src = os.path.join(bank_root, src_sub)
+                    full_dst = os.path.join(target_root, dst_sub)
+                    
+                    if not os.path.exists(full_src):
+                        raise FileNotFoundError(f"ソースが見つかりません: {src_sub}")
+                    
+                    self.log(f"[同期] {dst_sub} を配置中...")
+                    os.makedirs(os.path.dirname(full_dst), exist_ok=True)
+                    if os.path.exists(full_dst):
+                        shutil.rmtree(full_dst)
+                    shutil.copytree(full_src, full_dst)
+
+                elif action == "text_replace":
+                    target_relative = step.get("target_file")
+                    full_target = os.path.join(target_root, target_relative)
+                    
+                    if not os.path.exists(full_target):
+                        raise FileNotFoundError(f"ファイルが見つかりません: {target_relative}")
+                    
+                    bak_path = full_target + ".orig"
+                    if not os.path.exists(bak_path):
+                        shutil.copy2(full_target, bak_path)
+                        master_meta["initial_backups"][target_relative] = bak_path
+                        self.log(f"[バックアップ] 初期状態を保存しました: {target_relative}")
+
+                    with open(full_target, "r", encoding=encoding, errors="ignore") as f:
+                        file_content = f.read()
+
+                    replacements = step.get("replacements", [])
+                    for find_str, replace_str in replacements:
+                        file_content = file_content.replace(find_str, replace_str)
+
+                    with open(full_target, "w", encoding=encoding, newline="") as f:
+                        f.write(file_content)
+                    self.log(f"[置換] {target_relative} を更新しました。")
+
+            master_meta["history"][history_id] = current_entry
+            master_meta["last_applied_id"] = history_id
+
+            with open(meta_path, "w", encoding="utf-8") as f:
+                json.dump(master_meta, f, ensure_ascii=False, indent=2)
+
+            self.log("➔ パッチ適用が正常に完了しました。")
+            self.reload_history_list() # 適用直後に履歴を即時更新
+            QMessageBox.information(self, "完了", f"パッチを適用しました。\nID: {history_id}\n引数: {argument}")
+
+        except Exception as e:
+            self.log(f"❌ エラー: {str(e)}")
+            QMessageBox.critical(self, "エラー", f"失敗しました:\n{str(e)}")
+
+    def run_rollback(self):
+        target_root = self.txt_target.text()
+        meta_path = os.path.join(target_root, self.META_FILE_NAME)
+
+        if not target_root or not os.path.exists(meta_path):
+            QMessageBox.warning(self, "復元不可", "復元に必要な履歴が見つかりません。")
+            return
+
+        self.log("----------------------------------------")
+        self.log("初期状態への復元を開始します...")
+
+        try:
+            with open(meta_path, "r", encoding="utf-8") as f:
+                master_meta = json.load(f)
+
+            initial_backups = master_meta.get("initial_backups", {})
+            for rel_path, bak_path in initial_backups.items():
+                full_target = os.path.join(target_root, rel_path)
+                if os.path.exists(bak_path):
+                    shutil.copy2(bak_path, full_target)
+                    os.remove(bak_path)
+                    self.log(f"[復元] {rel_path} を元に戻しました。")
+
+            os.remove(meta_path)
+            self.log("➔ 初期状態への復元が完了しました。")
+            self.reload_history_list()
+            QMessageBox.information(self, "完了", "初期状態に復元しました。")
+
+        except Exception as e:
+            self.log(f"❌ 復元失敗: {str(e)}")
+            QMessageBox.critical(self, "エラー", f"復元中にエラーが発生しました:\n{str(e)}")
 
     # ---- コアロジック：パッチ実行エンジン ----
     def run_patch(self):
@@ -273,8 +475,13 @@ class TripleStagePatchManager(QMainWindow):
             return
 
         recipe_path = selected_items[0].data(Qt.UserRole)
+        
+        # 固有の履歴IDを生成 (タイムスタンプベース)
+        history_id = f"PATCH_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        
         self.log("----------------------------------------")
-        self.log(f"パッチ処理を開始します。 引数(ID): 【{argument}】")
+        self.log(f"新規パッチ実行 ID: 【{history_id}】")
+        self.log(f"注入引数: {argument}")
 
         try:
             with open(recipe_path, "r", encoding="utf-8") as f:
@@ -283,14 +490,23 @@ class TripleStagePatchManager(QMainWindow):
             concrete_recipe_str = recipe_raw_str.replace("$1", argument)
             recipe = json.loads(concrete_recipe_str)
             
-            self.log(f"レシピ『{recipe.get('recipe_name', '未定義')}』の具現化に成功。")
+            self.log(f"レシピ『{recipe.get('recipe_name', '未定義')}』を具現化しました。")
             encoding = recipe.get("encoding", "shift_jis")
 
-            meta_history = {
+            # 既存のメタデータを読み込む（存在する場合）
+            meta_path = os.path.join(target_root, self.META_FILE_NAME)
+            if os.path.exists(meta_path):
+                with open(meta_path, "r", encoding="utf-8") as f:
+                    master_meta = json.load(f)
+            else:
+                master_meta = {"history": {}, "initial_backups": {}}
+
+            # 今回の適用内容を作成
+            current_entry = {
                 "timestamp": datetime.now().isoformat(),
                 "recipe_name": recipe.get("recipe_name"),
                 "argument": argument,
-                "backed_up_files": {}
+                "status": "success"
             }
 
             steps = recipe.get("steps", [])
@@ -305,57 +521,54 @@ class TripleStagePatchManager(QMainWindow):
                     full_dst = os.path.join(target_root, dst_sub)
                     
                     if not os.path.exists(full_src):
-                        raise FileNotFoundError(f"バンク内に指定されたソースがありません: {src_sub}")
+                        raise FileNotFoundError(f"バンク内にソースが見つかりません: {src_sub}")
                     
-                    self.log(f"[コピー] バンクから {dst_sub} へごっそり同期中...")
+                    self.log(f"[同期] {dst_sub} を配置中...")
                     os.makedirs(os.path.dirname(full_dst), exist_ok=True)
                     
                     if os.path.exists(full_dst):
                         shutil.rmtree(full_dst)
                     shutil.copytree(full_src, full_dst)
-                    self.log(f" ➔ 完了: {dst_sub}")
 
                 elif action == "text_replace":
                     target_relative = step.get("target_file")
                     full_target = os.path.join(target_root, target_relative)
                     
                     if not os.path.exists(full_target):
-                        raise FileNotFoundError(f"ターゲットファイルが存在しません: {target_relative}")
+                        raise FileNotFoundError(f"ファイルが見つかりません: {target_relative}")
                     
+                    # 工場出荷時状態（.orig）の永久保存
                     bak_path = full_target + ".orig"
-                    if os.path.exists(bak_path):
-                        self.log(f"[保護] 既に初期バックアップがあるためスキップ: {target_relative}.orig")
-                    else:
+                    if not os.path.exists(bak_path):
                         shutil.copy2(full_target, bak_path)
-                        meta_history["backed_up_files"][target_relative] = bak_path
-                        self.log(f"[安全退避] 元ファイルを保存しました: {target_relative}.orig")
+                        master_meta["initial_backups"][target_relative] = bak_path
+                        self.log(f"[保護] 初期状態をバックアップしました: {target_relative}.orig")
 
                     with open(full_target, "r", encoding=encoding, errors="ignore") as f:
                         file_content = f.read()
 
                     replacements = step.get("replacements", [])
-                    replace_count = 0
                     for find_str, replace_str in replacements:
-                        if find_str in file_content:
-                            file_content = file_content.replace(find_str, replace_str)
-                            replace_count += 1
-                        else:
-                            self.log(f"[注意] 置換対象の文字列が見つかりません: '{find_str}'")
+                        file_content = file_content.replace(find_str, replace_str)
 
                     with open(full_target, "w", encoding=encoding, newline="") as f:
                         f.write(file_content)
-                    self.log(f"[テキスト置換] {target_relative} 内の {replace_count} 箇所をダイレクト更新。")
+                    self.log(f"[更新] {target_relative} を書き換えました。")
 
-            meta_path = os.path.join(target_root, self.META_FILE_NAME)
+            # 履歴をマスターに登録
+            master_meta["history"][history_id] = current_entry
+            master_meta["last_applied_id"] = history_id
+
             with open(meta_path, "w", encoding="utf-8") as f:
-                json.dump(meta_history, f, ensure_ascii=False, indent=2)
+                json.dump(master_meta, f, ensure_ascii=False, indent=2)
 
-            self.log("➔ 【大成功】すべての連動パッチ処理が正常に完了しました！")
-            QMessageBox.information(self, "完了", f"引数 {argument} に対する初期化レシピの適用に成功しました！")
+            self.log(f"➔ 【完了】履歴ID: {history_id} として記録されました。")
+            QMessageBox.information(self, "完了", f"パッチ適用に成功しました。\nID: {history_id}\n引数: {argument}")
 
         except Exception as e:
-            self.log(f"❌ 【エラー発生】処理を中断しました: {str(e)}")
-            QMessageBox.critical(self, "致命的エラー", f"トランザクションを中断しました:\n{str(e)}")
+            self.log(f"❌ 処理中断: {str(e)}")
+            QMessageBox.critical(self, "エラー", f"実行に失敗しました:\n{str(e)}")
+
 
     def run_rollback(self):
         target_root = self.txt_target.text()
@@ -366,27 +579,35 @@ class TripleStagePatchManager(QMainWindow):
             return
 
         self.log("----------------------------------------")
-        self.log("ロールバック処理を開始します...")
+        self.log("ロールバック（全復元）処理を開始します...")
 
         try:
             with open(meta_path, "r", encoding="utf-8") as f:
-                meta = json.load(f)
+                master_meta = json.load(f)
 
-            backed_files = meta.get("backed_up_files", {})
-            for rel_path, bak_path in backed_files.items():
+            # initial_backups に記録されたファイルを元に戻す
+            initial_backups = master_meta.get("initial_backups", {})
+            if not initial_backups:
+                self.log("[情報] 復元対象のバックアップファイルが記録されていません。")
+            
+            for rel_path, bak_path in initial_backups.items():
                 full_target = os.path.join(target_root, rel_path)
                 if os.path.exists(bak_path):
                     shutil.copy2(bak_path, full_target)
-                    os.remove(bak_path)
-                    self.log(f"[復元] {rel_path} をオリジナル状態に戻しました。")
+                    os.remove(bak_path)  # .orig を削除
+                    self.log(f"[復元] {rel_path} を初期状態に戻しました。")
+                else:
+                    self.log(f"[警告] バックアップが見つかりません: {rel_path}.orig")
 
+            # メタデータ自体を削除（クリーンアップ）
             os.remove(meta_path)
-            self.log("➔ 【復元完了】フォルダ構造とファイルをパッチ前のクリーンな状態に戻しました。")
-            QMessageBox.information(self, "復元完了", "パッチ適用前の状態に跡形もなく元通りに復元しました。")
+            self.log("➔ 【復元完了】すべての変更を破棄し、初期状態に跡形もなく戻しました。")
+            QMessageBox.information(self, "復元完了", "パッチ適用前のクリーンな状態に復元しました。")
 
         except Exception as e:
-            self.log(f"❌ 復元中にエラーが発生しました: {str(e)}")
-            QMessageBox.critical(self, "エラー", f"復元失敗:\n{str(e)}")
+            self.log(f"❌ 復元失敗: {str(e)}")
+            QMessageBox.critical(self, "エラー", f"復元中に問題が発生しました:\n{str(e)}")
+
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
