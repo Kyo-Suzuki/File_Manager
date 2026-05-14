@@ -1,7 +1,6 @@
 # 三位一体パッチ型紙（レシピ）作成ガイド：汎用データ展開エンジン
 
-このドキュメントでは、**三位一体パッチマネージャー**で使用する「レシピ（*.init.json）」の書き方を解説します。
-本システムは、共通のマスターデータ（倉庫）から、特定の環境（ターゲット）を動的に生成・加工・パッチ適用するための汎用エンジンです。
+このドキュメントでは、**三位一体パッチマネージャー**で使用する「レシピ（*.json）」の書き方を解説します。
 
 ---
 
@@ -12,8 +11,8 @@
 ```json
 {
   "recipe_name": "プロジェクト環境展開（標準セット）",
-  "target_root": "C:/Projects/Instance_$1",
-  "encoding": "utf-8",
+  "target_root": "E:/Projects/Instance_$1",
+  "encoding": "shift_jis",
   "steps": [
     ...
   ]
@@ -23,81 +22,95 @@
 | キー | 説明 |
 | :--- | :--- |
 | `recipe_name` | マネージャー上で識別するためのレシピ名称です。 |
-| `target_root` | **最重要。** データの展開先（適用先）となるベースパスです。`$1` を記述した箇所は、実行時に入力された引数（IDや名前）で動的に置換されます。 |
-| `encoding` | テキスト置換時に使用する文字コード。現代のシステムなら `utf-8`、レガシーシステムなら `shift_jis` などを指定します。 |
-| `steps` | 実行する処理（ステップ）のリストです。定義された順序で直列に実行されます。 |
+| `target_root` | **最重要。** データの展開先となるベースパスです。`$1` は実行時に入力された引数で置換されます。 |
+| `encoding` | テキスト操作時の文字コードを指定します（デフォルト: shift_jis）。 |
 
 ---
 
 ## 2. 実行ステップの定義 (Steps)
 
 ### A. ディレクトリ同期 (`copy_directory`)
-指定したディレクトリの構造をターゲットへ物理コピーします。
+指定したディレクトリ構造をターゲットへ物理コピー（同期）します。
 
 ```json
 {
   "action": "copy_directory",
-  "source": "E:/Master_Repo/Base_System/core_files",
-  "destination_relative": "config"
+  "source": "E:/Assets/Train_Data",
+  "destination_relative": "Vehicle",
+  "backup": false
 }
 ```
-*   **source** (または **source_relative**): コピー元データの絶対パス（フルパス）を直接指定します。
-*   **destination_relative**: `target_root` 内の展開先相対パス。
-*   **仕様**: 展開先に既存のデータがある場合は削除され、指定したソースの内容で完全に同期されます。
+*   **source**: コピー元の絶対パス。
+*   **destination_relative**: 展開先の相対パス。既存データは削除され、ソースと完全に一致させます。
+*   **backup**: `true` の場合、上書き前に既存フォルダを `.orig_dir` として退避します。
 
-### B. 文字列置換 (`text_replace`)
-展開後のファイルに含まれる特定のトークンを、環境固有の値に書き換えます。
+### B. ファイルコピー (`copy_file`)
+特定のファイルを1つだけコピーします。
+
+```json
+{
+  "action": "copy_file",
+  "source": "E:/Assets/Config/Ats64.dll",
+  "destination_relative": "Ats64.dll",
+  "backup": false
+}
+```
+*   **backup**: `true` の場合、上書き前に既存ファイルを `.orig` として退避します。
+
+### C. 削除 (`delete`)
+ファイルまたはフォルダを削除します。
+
+```json
+{
+  "action": "delete",
+  "target_relative": "Old_Files/temp.txt",
+  "backup": true
+}
+```
+*   **backup**: `true`（デフォルト）の場合、削除せず末尾に `.orig` を付けてリネーム退避します。これにより復元が可能です。
+
+### D. 名前変更 (`rename`)
+ファイルまたはフォルダの名前を変更します。
+
+```json
+{
+  "action": "rename",
+  "source_relative": "Ats64.dll",
+  "destination_relative": "Ats64.dll.bak"
+}
+```
+
+### E. 文字列置換 (`text_replace`)
+ファイル内の文字列を書き換えます。
 
 ```json
 {
   "action": "text_replace",
-  "target_file": "config/settings.json",
+  "target_file": "Vehicle.txt",
+  "regex": false,
+  "backup": true,
   "replacements": [
-    ["{{INSTANCE_ID}}", "$1"],
-    ["/old/path", "/new/path/$1"]
+    ["検索文字列", "置換文字列（$1利用可）"]
   ]
 }
 ```
-*   **target_file**: 置換対象のファイルパス（`target_root` からの相対）。
-*   **replacements**: `[検索文字列, 置換文字列]` の二次元配列です。
-*   **$1 の利用**: 置換文字列内でも `$1` を使用でき、引数を反映させた動的な書き換えが可能です。
-*   **保護機能**: 最初の処理時に `.orig` 拡張子でバックアップが自動生成されます。
+*   **regex**: `true` にすると正規表現による置換が可能です。
+*   **backup**: `false` にするとバックアップを作成しません（デフォルト `true`）。
 
----
-
-## 3. 実践サンプル：開発環境の個別展開
-
-引数（$1）に `UserA` と入力した場合に、専用の開発ディレクトリを構築する例です。
+### F. テキスト追記 (`text_append`)
+ファイルの末尾にテキストを追加します。
 
 ```json
 {
-  "recipe_name": "開発者用サンドボックス構築",
-  "target_root": "D:/Dev/Environment_$1",
-  "encoding": "utf-8",
-  "steps": [
-    {
-      "action": "copy_directory",
-      "source_relative": "Master_Repo/Base_System",
-      "destination_relative": "core"
-    },
-    {
-      "action": "text_replace",
-      "target_file": "core/env_vars.sh",
-      "replacements": [
-        ["EXPORT_USER=default", "EXPORT_USER=$1"],
-        ["/tmp/logs", "/tmp/logs/$1"]
-      ]
-    }
-  ]
+  "action": "text_append",
+  "target_file": "Vehicle.txt",
+  "text": "新しい設定行の追加",
+  "backup": true
 }
 ```
 
 ---
 
-## 4. 設計のヒント
-
-1.  **インスタンス化の自動化**: `target_root` に `$1` を含めることで、同じレシピを使い回して無数の個別環境（インスタンス）を生成できます。
-2.  **安全なパッチ管理**: `.orig` ファイルによる「工場出荷時状態」への復元（ロールバック）機能が標準搭載されているため、大胆な書き換えが可能です。
-3.  **パスの記述**: JSON内ではOSを問わず動作しやすい `/`（フォワードスラッシュ）の使用を推奨します。
-
-この「レシピのレシピ」をマスターすることで、あらゆる定型的なデータセットアップ業務を、強力な動的エンジンへと昇華させることができます。
+## 3. 引数（$1）の活用
+レシピ内の `target_root` および各ステップのパス、置換文字列の中に `$1` と記述することで、実行時にユーザーが入力した値を動的に流し込むことができます。
+これにより、1つのレシピで無限のバリエーション（編成別、環境別など）を生成可能です。

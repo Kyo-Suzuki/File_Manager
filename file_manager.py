@@ -2,6 +2,7 @@ import sys
 import os
 import json
 import shutil
+import re
 from datetime import datetime
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, 
@@ -302,8 +303,13 @@ class TripleStagePatchManager(QMainWindow):
             match_count = 0
             for h_id, entry in sorted(history.items(), reverse=True):
                 if entry.get("recipe_name") == recipe_name:
-                    display_text = f"{h_id} ({entry.get('argument')})"
-                    self.lst_history.addItem(display_text)
+                    # 引数を見出しにするフォーマット
+                    arg_text = entry.get('argument', '引数なし')
+                    display_text = f"【{arg_text}】 ({h_id})"
+                    
+                    item = QListWidgetItem(display_text)
+                    item.setData(Qt.UserRole, h_id) # 内部データとしてIDを保持
+                    self.lst_history.addItem(item)
                     match_count += 1
             
             if match_count > 0:
@@ -361,14 +367,19 @@ class TripleStagePatchManager(QMainWindow):
 
             for step in recipe.get("steps", []):
                 action = step.get("action")
+                
                 if action == "copy_directory":
                     rel_dst = step.get("destination_relative")
-                    # レシピ内のパスを直接コピー元として使用する
                     src = step.get("source") or step.get("source_relative")
                     dst = os.path.join(target_root, rel_dst)
+                    if not src or not os.path.exists(src): raise FileNotFoundError(f"ソース不在: {src}")
                     
-                    if not src or not os.path.exists(src): 
-                        raise FileNotFoundError(f"ソース不在: {src}")
+                    should_backup = step.get("backup", False)
+                    if should_backup and os.path.exists(dst):
+                        bak_dir = dst + ".orig_dir"
+                        if not os.path.exists(bak_dir):
+                            shutil.copytree(dst, bak_dir)
+                            master_meta["initial_backups"][rel_dst] = bak_dir
                     
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
                     if os.path.exists(dst): shutil.rmtree(dst)
@@ -376,30 +387,102 @@ class TripleStagePatchManager(QMainWindow):
                     affected_files.append(rel_dst)
                     self.log(f"[同期] {rel_dst} 完了")
 
+                elif action == "copy_file":
+                    rel_dst = step.get("destination_relative")
+                    src = step.get("source") or step.get("source_relative")
+                    dst = os.path.join(target_root, rel_dst)
+                    if not src or not os.path.exists(src): raise FileNotFoundError(f"ソース不在: {src}")
+                    
+                    should_backup = step.get("backup", False)
+                    if should_backup and os.path.exists(dst):
+                        bak_path = dst + ".orig"
+                        if not os.path.exists(bak_path):
+                            shutil.copy2(dst, bak_path)
+                            master_meta["initial_backups"][rel_dst] = bak_path
+                    
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(src, dst)
+                    affected_files.append(rel_dst)
+                    self.log(f"[コピー] {rel_dst} 完了")
+
+                elif action == "delete":
+                    rel_target = step.get("target_relative")
+                    full_target = os.path.join(target_root, rel_target)
+                    if not os.path.exists(full_target):
+                        self.log(f"[スキップ] 削除対象不在: {rel_target}")
+                        continue
+                    
+                    should_backup = step.get("backup", True)
+                    if should_backup:
+                        bak_suffix = ".orig_dir" if os.path.isdir(full_target) else ".orig"
+                        bak_path = full_target + bak_suffix
+                        if not os.path.exists(bak_path):
+                            if os.path.isdir(full_target): shutil.copytree(full_target, bak_path)
+                            else: shutil.copy2(full_target, bak_path)
+                            master_meta["initial_backups"][rel_target] = bak_path
+                    
+                    if os.path.isdir(full_target): shutil.rmtree(full_target)
+                    else: os.remove(full_target)
+                    affected_files.append(rel_target)
+                    self.log(f"[削除] {rel_target} 完了")
+
+                elif action == "rename":
+                    rel_src = step.get("source_relative")
+                    rel_dst = step.get("destination_relative")
+                    full_src = os.path.join(target_root, rel_src)
+                    full_dst = os.path.join(target_root, rel_dst)
+                    if not os.path.exists(full_src): raise FileNotFoundError(f"対象不在: {rel_src}")
+                    
+                    os.rename(full_src, full_dst)
+                    affected_files.append(rel_dst) # 復旧時はdstを消すor戻す
+                    self.log(f"[改名] {rel_src} -> {rel_dst}")
+
                 elif action == "text_replace":
                     rel_target = step.get("target_file")
                     full_target = os.path.join(target_root, rel_target)
                     if not os.path.exists(full_target): raise FileNotFoundError(f"ファイル不在: {rel_target}")
                     
-                    bak_path = full_target + ".orig"
-                    if not os.path.exists(bak_path):
-                        shutil.copy2(full_target, bak_path)
-                        master_meta["initial_backups"][rel_target] = bak_path
+                    should_backup = step.get("backup", True)
+                    if should_backup:
+                        bak_path = full_target + ".orig"
+                        if not os.path.exists(bak_path):
+                            shutil.copy2(full_target, bak_path)
+                            master_meta["initial_backups"][rel_target] = bak_path
                     
                     with open(full_target, "r", encoding=encoding, errors="ignore") as f:
                         content = f.read()
                     
+                    is_regex = step.get("regex", False)
                     for find_str, replace_str in step.get("replacements", []):
-                        if find_str not in content:
-                            raise ValueError(f"置換対象不在: '{find_str}' ({rel_target})")
-                        content = content.replace(find_str, replace_str)
+                        if is_regex:
+                            content = re.sub(find_str, replace_str, content)
+                        else:
+                            if find_str not in content:
+                                raise ValueError(f"置換対象不在: '{find_str}' ({rel_target})")
+                            content = content.replace(find_str, replace_str)
                     
                     with open(full_target, "w", encoding=encoding, newline="") as f:
                         f.write(content)
-                    
-                    if rel_target not in affected_files:
-                        affected_files.append(rel_target)
+                    if rel_target not in affected_files: affected_files.append(rel_target)
                     self.log(f"[置換] {rel_target} 完了")
+
+                elif action == "text_append":
+                    rel_target = step.get("target_file")
+                    text = step.get("text", "")
+                    full_target = os.path.join(target_root, rel_target)
+                    if not os.path.exists(full_target): raise FileNotFoundError(f"ファイル不在: {rel_target}")
+                    
+                    should_backup = step.get("backup", True)
+                    if should_backup:
+                        bak_path = full_target + ".orig"
+                        if not os.path.exists(bak_path):
+                            shutil.copy2(full_target, bak_path)
+                            master_meta["initial_backups"][rel_target] = bak_path
+                    
+                    with open(full_target, "a", encoding=encoding) as f:
+                        f.write("\n" + text)
+                    if rel_target not in affected_files: affected_files.append(rel_target)
+                    self.log(f"[追記] {rel_target} 完了")
 
             current_entry["affected_files"] = affected_files
             master_meta["history"][history_id] = current_entry
@@ -409,22 +492,23 @@ class TripleStagePatchManager(QMainWindow):
             self.log("➔ パッチ適用完了。")
             self.reload_history_list()
             QApplication.processEvents()
-            QMessageBox.information(self, "完了", f"パッチを適用しました。\nID: {history_id}")
+            QMessageBox.information(self, "完了", f"パッチを適用しました。\n引数: {argument}")
 
         except Exception as e:
             self.log(f"❌ エラー: {str(e)}")
             QMessageBox.critical(self, "エラー", f"失敗しました:\n{str(e)}")
 
     def run_undo_selected(self):
-        """選択した履歴に関連するファイルのみを .orig から戻す"""
+        """選択した履歴に関連するファイルのみを .orig または .orig_dir から戻す"""
         selected_history = self.lst_history.selectedItems()
         if not selected_history:
             QMessageBox.warning(self, "選択なし", "戻したい履歴をリストから選択してください。")
             return
 
-        # "PATCH_XXXX (Argument)" から ID を抽出
-        display_text = selected_history[0].text()
-        history_id = display_text.split(" ")[0]
+        # 内部データから安全にIDを取得
+        history_id = selected_history[0].data(Qt.UserRole)
+        if not history_id:
+            return
 
         target_root = self.txt_target.text()
         meta_path = os.path.join(target_root, self.META_FILE_NAME)
@@ -445,16 +529,34 @@ class TripleStagePatchManager(QMainWindow):
 
             for rel_path in affected_files:
                 full_target = os.path.join(target_root, rel_path)
-                bak_path = full_target + ".orig"
-                if os.path.exists(bak_path):
-                    if os.path.isdir(full_target): shutil.rmtree(full_target)
-                    shutil.copy2(bak_path, full_target)
-                    os.remove(bak_path) # 戻した後はバックアップを削除してクリーンアップ
+                # ファイル用とフォルダ用のバックアップパス候補
+                bak_path_file = full_target + ".orig"
+                bak_path_dir = full_target + ".orig_dir"
+                
+                restored = False
+                
+                # フォルダの復元
+                if os.path.exists(bak_path_dir):
+                    if os.path.exists(full_target): shutil.rmtree(full_target)
+                    shutil.copytree(bak_path_dir, full_target)
+                    shutil.rmtree(bak_path_dir) # 復元後に退避フォルダを削除
+                    restored = True
+                
+                # ファイルの復元
+                elif os.path.exists(bak_path_file):
+                    if os.path.exists(full_target):
+                        if os.path.isdir(full_target): shutil.rmtree(full_target)
+                        else: os.remove(full_target)
+                    shutil.copy2(bak_path_file, full_target)
+                    os.remove(bak_path_file) # 復元後に退避ファイルを削除
+                    restored = True
+
+                if restored:
                     if rel_path in master_meta.get("initial_backups", {}):
                         del master_meta["initial_backups"][rel_path]
                     self.log(f"[復旧] {rel_path} を元に戻し、バックアップを削除しました。")
                 else:
-                    self.log(f"[情報] {rel_path} のバックアップはありません（そのまま）。")
+                    self.log(f"[スキップ] {rel_path} (バックアップ未作成のためそのまま維持)")
 
             # 履歴から削除
             if history_id in master_meta["history"]:
@@ -493,9 +595,17 @@ class TripleStagePatchManager(QMainWindow):
             for rel_path, bak_path in master_meta.get("initial_backups", {}).items():
                 full_target = os.path.join(target_root, rel_path)
                 if os.path.exists(bak_path):
-                    if os.path.isdir(full_target): shutil.rmtree(full_target)
-                    shutil.copy2(bak_path, full_target)
-                    os.remove(bak_path)
+                    if os.path.exists(full_target):
+                        if os.path.isdir(full_target): shutil.rmtree(full_target)
+                        else: os.remove(full_target)
+                        
+                    if os.path.isdir(bak_path):
+                        shutil.copytree(bak_path, full_target)
+                        shutil.rmtree(bak_path)
+                    else:
+                        shutil.copy2(bak_path, full_target)
+                        os.remove(bak_path)
+                        
                     self.log(f"[全復元] {rel_path} 完了")
 
             os.remove(meta_path)
