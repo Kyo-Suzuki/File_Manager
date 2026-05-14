@@ -201,19 +201,27 @@ class TripleStagePatchManager(QMainWindow):
         self.txt_target.setVisible(False)
 
         # アクション
-        action_layout = QHBoxLayout()
+        action_layout = QVBoxLayout()
+        
         self.btn_run = QPushButton("パッチを適用（イニシャライズ）")
         self.btn_run.setObjectName("btn_run")
         self.btn_run.setFixedHeight(50)
         self.btn_run.clicked.connect(self.run_patch)
         
-        self.btn_rollback = QPushButton("初期状態に復元（ロールバック）")
+        btn_row = QHBoxLayout()
+        self.btn_undo = QPushButton("選択した履歴を戻す（部分復元）")
+        self.btn_undo.setFixedHeight(40)
+        self.btn_undo.clicked.connect(self.run_undo_selected)
+        
+        self.btn_rollback = QPushButton("全変更を破棄（初期化）")
         self.btn_rollback.setObjectName("btn_rollback")
-        self.btn_rollback.setFixedHeight(50)
+        self.btn_rollback.setFixedHeight(40)
         self.btn_rollback.clicked.connect(self.run_rollback)
-
-        action_layout.addWidget(self.btn_run, 2)
-        action_layout.addWidget(self.btn_rollback, 1)
+        
+        action_layout.addWidget(self.btn_run)
+        btn_row.addWidget(self.btn_undo)
+        btn_row.addWidget(self.btn_rollback)
+        action_layout.addLayout(btn_row)
         right_column.addLayout(action_layout)
 
         # ログ
@@ -344,6 +352,8 @@ class TripleStagePatchManager(QMainWindow):
         self.log("----------------------------------------")
         self.log(f"パッチ適用開始 ID: {history_id}")
 
+        affected_files = [] # 今回触るファイルを記録
+
         try:
             with open(recipe_path, "r", encoding="utf-8") as f:
                 recipe_raw_str = f.read()
@@ -363,19 +373,22 @@ class TripleStagePatchManager(QMainWindow):
                 "timestamp": datetime.now().isoformat(),
                 "recipe_name": recipe.get("recipe_name"),
                 "argument": argument,
-                "status": "success"
+                "status": "success",
+                "affected_files": []
             }
 
             for step in recipe.get("steps", []):
                 action = step.get("action")
                 if action == "copy_directory":
+                    rel_dst = step.get("destination_relative")
                     src = os.path.join(bank_root, step.get("source_relative"))
-                    dst = os.path.join(target_root, step.get("destination_relative"))
+                    dst = os.path.join(target_root, rel_dst)
                     if not os.path.exists(src): raise FileNotFoundError(f"ソース不在: {src}")
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
                     if os.path.exists(dst): shutil.rmtree(dst)
                     shutil.copytree(src, dst)
-                    self.log(f"[同期] {step.get('destination_relative')} 完了")
+                    affected_files.append(rel_dst)
+                    self.log(f"[同期] {rel_dst} 完了")
 
                 elif action == "text_replace":
                     rel_target = step.get("target_file")
@@ -389,35 +402,98 @@ class TripleStagePatchManager(QMainWindow):
                     
                     with open(full_target, "r", encoding=encoding, errors="ignore") as f:
                         content = f.read()
+                    
                     for find_str, replace_str in step.get("replacements", []):
+                        if find_str not in content:
+                            raise ValueError(f"置換対象不在: '{find_str}' ({rel_target})")
                         content = content.replace(find_str, replace_str)
+                    
                     with open(full_target, "w", encoding=encoding, newline="") as f:
                         f.write(content)
+                    
+                    if rel_target not in affected_files:
+                        affected_files.append(rel_target)
                     self.log(f"[置換] {rel_target} 完了")
 
+            current_entry["affected_files"] = affected_files
             master_meta["history"][history_id] = current_entry
             with open(meta_path, "w", encoding="utf-8") as f:
                 json.dump(master_meta, f, ensure_ascii=False, indent=2)
 
             self.log("➔ パッチ適用完了。")
             self.reload_history_list()
-            QApplication.processEvents() # 即座にUI反映
-            QMessageBox.information(self, "完了", f"パッチを適用しました。\nID: {history_id}\n引数: {argument}")
+            QApplication.processEvents()
+            QMessageBox.information(self, "完了", f"パッチを適用しました。\nID: {history_id}")
 
         except Exception as e:
             self.log(f"❌ エラー: {str(e)}")
             QMessageBox.critical(self, "エラー", f"失敗しました:\n{str(e)}")
+
+    def run_undo_selected(self):
+        """選択した履歴に関連するファイルのみを .orig から戻す"""
+        selected_history = self.lst_history.selectedItems()
+        if not selected_history:
+            QMessageBox.warning(self, "選択なし", "戻したい履歴をリストから選択してください。")
+            return
+
+        # "PATCH_XXXX (Argument)" から ID を抽出
+        display_text = selected_history[0].text()
+        history_id = display_text.split(" ")[0]
+
+        target_root = self.txt_target.text()
+        meta_path = os.path.join(target_root, self.META_FILE_NAME)
+
+        try:
+            with open(meta_path, "r", encoding="utf-8") as f:
+                master_meta = json.load(f)
+            
+            entry = master_meta["history"].get(history_id)
+            if not entry: return
+
+            affected_files = entry.get("affected_files", [])
+            if not affected_files:
+                self.log("このパッチに関連するファイル記録がありません。")
+            
+            self.log("----------------------------------------")
+            self.log(f"履歴 {history_id} の部分復元を開始...")
+
+            for rel_path in affected_files:
+                full_target = os.path.join(target_root, rel_path)
+                bak_path = full_target + ".orig"
+                if os.path.exists(bak_path):
+                    if os.path.isdir(full_target): shutil.rmtree(full_target)
+                    shutil.copy2(bak_path, full_target)
+                    self.log(f"[復旧] {rel_path} を初期状態に戻しました。")
+                else:
+                    self.log(f"[警告] {rel_path} の初期バックアップ (.orig) が見つかりません。")
+
+            # 履歴から削除
+            del master_meta["history"][history_id]
+            with open(meta_path, "w", encoding="utf-8") as f:
+                json.dump(master_meta, f, ensure_ascii=False, indent=2)
+
+            self.log(f"➔ 履歴 {history_id} を取り消しました。")
+            self.reload_history_list()
+            QApplication.processEvents()
+            QMessageBox.information(self, "完了", f"パッチ {history_id} の影響範囲を初期状態に戻しました。")
+
+        except Exception as e:
+            self.log(f"❌ 復元失敗: {str(e)}")
+            QMessageBox.critical(self, "エラー", f"復元失敗:\n{str(e)}")
 
     def run_rollback(self):
         target_root = self.txt_target.text()
         meta_path = os.path.join(target_root, self.META_FILE_NAME)
 
         if not target_root or not os.path.exists(meta_path):
-            QMessageBox.warning(self, "復元不可", "履歴が見つかりません。")
+            QMessageBox.warning(self, "復元不可", "管理データが見つかりません。")
             return
 
+        confirm = QMessageBox.question(self, "確認", "すべてのパッチを破棄し、完全に初期状態に戻しますか？", QMessageBox.Yes | QMessageBox.No)
+        if confirm != QMessageBox.Yes: return
+
         self.log("----------------------------------------")
-        self.log("初期状態への復元を開始...")
+        self.log("全復元処理を開始...")
 
         try:
             with open(meta_path, "r", encoding="utf-8") as f:
@@ -426,15 +502,16 @@ class TripleStagePatchManager(QMainWindow):
             for rel_path, bak_path in master_meta.get("initial_backups", {}).items():
                 full_target = os.path.join(target_root, rel_path)
                 if os.path.exists(bak_path):
+                    if os.path.isdir(full_target): shutil.rmtree(full_target)
                     shutil.copy2(bak_path, full_target)
                     os.remove(bak_path)
-                    self.log(f"[復元] {rel_path} 完了")
+                    self.log(f"[全復元] {rel_path} 完了")
 
             os.remove(meta_path)
-            self.log("➔ 復元完了。")
+            self.log("➔ すべて初期状態に戻しました。")
             self.reload_history_list()
-            QApplication.processEvents() # 即座にUI反映
-            QMessageBox.information(self, "完了", "初期状態に復元しました。")
+            QApplication.processEvents()
+            QMessageBox.information(self, "完了", "すべての変更を破棄し、初期状態に復元しました。")
 
         except Exception as e:
             self.log(f"❌ 復元失敗: {str(e)}")
