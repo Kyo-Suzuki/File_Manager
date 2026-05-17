@@ -103,9 +103,9 @@ class CustomMessageBox(QDialog):
         layout.setContentsMargins(20, 15, 20, 20)
         layout.setSpacing(12)
         
-        # フレームレス用ヘッダータイトル（小さく上部左側に表示）
+        # フレームレス用ヘッダータイトル（上部左側に美しく配置）
         self.lbl_title = QLabel(title)
-        self.lbl_title.setStyleSheet(f"font-size: 10px; color: {title_color}; font-weight: bold; text-transform: uppercase; border: none;")
+        self.lbl_title.setStyleSheet(f"font-size: 13px; color: {title_color}; font-weight: bold; text-transform: uppercase; border: none;")
         self.lbl_title.setAlignment(Qt.AlignLeft)
         layout.addWidget(self.lbl_title)
         
