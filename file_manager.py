@@ -20,57 +20,100 @@ class CustomMessageBox(QDialog):
 
     def __init__(self, parent=None, title="通知", message="", icon_type="info", show_cancel=False):
         super().__init__(parent)
-        self.setWindowTitle(title)
         self.setModal(True)
-        self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        self.resize(380, 160)
+        # 枠なし（フレームレス）かつ透過ウィンドウに設定
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.resize(380, 180)
         
-        # モダンライトモードの美しく消音されたUIデザイン
-        self.setStyleSheet("""
-            QDialog {
-                background-color: #ffffff;
-                border: 1px solid #dee2e6;
-                border-radius: 8px;
-            }
-            QLabel {
-                color: #212529;
+        # ダイアログのタイプ別配色（薄赤 / 薄青）
+        if icon_type in ["warning", "critical"]:
+            # 薄赤 (Light Red) テーマ
+            bg_color = "#fff8f8"
+            border_color = "#fbc2c4"
+            btn_color = "#f8d7da"
+            btn_border = "#f5c2c7"
+            btn_text = "#842029"
+            btn_hover = "#f1b0b7"
+            btn_pressed = "#e89ca5"
+            lbl_color = "#5c191e"
+            title_color = "#c85a60"
+        else:
+            # 薄青 (Light Blue) テーマ
+            bg_color = "#f4f9ff"
+            border_color = "#b6d4fe"
+            btn_color = "#e7f1ff"
+            btn_border = "#b6d4fe"
+            btn_text = "#004085"
+            btn_hover = "#cfe2ff"
+            btn_pressed = "#bacbe6"
+            lbl_color = "#082a5c"
+            title_color = "#007bff"
+
+        # 外側レイアウト（余白を0にしてインナーコンテナをフィットさせる）
+        outer_layout = QVBoxLayout(self)
+        outer_layout.setContentsMargins(0, 0, 0, 0)
+
+        # メインコンテナウィジェット
+        self.container = QWidget()
+        self.container.setObjectName("container")
+        
+        # コンテナ側に角丸とボーダーを適用（これで四角いはみ出しが100%消えます）
+        self.container.setStyleSheet(f"""
+            QWidget#container {{
+                background-color: {bg_color};
+                border: 2px solid {border_color};
+                border-radius: 12px;
+            }}
+            QLabel {{
+                color: {lbl_color};
                 font-size: 13px;
                 font-family: 'Segoe UI', 'Meiryo', sans-serif;
-            }
-            QPushButton {
-                background-color: #007bff;
-                color: #ffffff;
-                border: none;
+                font-weight: bold;
+            }}
+            QPushButton {{
+                background-color: {btn_color};
+                color: {btn_text};
+                border: 1px solid {btn_border};
                 border-radius: 4px;
                 padding: 8px 20px;
                 font-size: 12px;
                 font-family: 'Segoe UI', 'Meiryo', sans-serif;
                 font-weight: bold;
                 min-width: 90px;
-            }
-            QPushButton:hover {
-                background-color: #0056b3;
-            }
-            QPushButton:pressed {
-                background-color: #004085;
-            }
-            QPushButton#btn_cancel {
-                background-color: #6c757d;
-            }
-            QPushButton#btn_cancel:hover {
-                background-color: #5a6268;
-            }
-            QPushButton#btn_cancel:pressed {
-                background-color: #495057;
-            }
+            }}
+            QPushButton:hover {{
+                background-color: {btn_hover};
+            }}
+            QPushButton:pressed {{
+                background-color: {btn_pressed};
+            }}
+            QPushButton#btn_cancel {{
+                background-color: #f8f9fa;
+                color: #495057;
+                border: 1px solid #ced4da;
+            }}
+            QPushButton#btn_cancel:hover {{
+                background-color: #e2e6ea;
+            }}
+            QPushButton#btn_cancel:pressed {{
+                background-color: #dae0e5;
+            }}
         """)
         
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(15)
+        layout = QVBoxLayout(self.container)
+        layout.setContentsMargins(20, 15, 20, 20)
+        layout.setSpacing(12)
+        
+        # フレームレス用ヘッダータイトル（小さく上部左側に表示）
+        self.lbl_title = QLabel(title)
+        self.lbl_title.setStyleSheet(f"font-size: 10px; color: {title_color}; font-weight: bold; text-transform: uppercase; border: none;")
+        self.lbl_title.setAlignment(Qt.AlignLeft)
+        layout.addWidget(self.lbl_title)
         
         # メッセージテキスト
         self.lbl_message = QLabel(message)
+        self.lbl_message.setStyleSheet("border: none;")
         self.lbl_message.setWordWrap(True)
         self.lbl_message.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.lbl_message, 1)
@@ -95,6 +138,7 @@ class CustomMessageBox(QDialog):
             btn_layout.addWidget(self.btn_cancel)
             
         layout.addLayout(btn_layout)
+        outer_layout.addWidget(self.container)
         
     @staticmethod
     def information(parent, title, message):
