@@ -377,15 +377,15 @@ class TripleStagePatchManager(QMainWindow):
 
     # ---- コアロジック：パッチ実行・復元エンジン ----
     def run_patch(self):
-        target_root = self.txt_target.text()
+        target_root = self.txt_target.text().strip()
         argument = self.txt_argument.text().strip()
         
         selected_items = self.lst_recipes.selectedItems()
         if not selected_items:
             QMessageBox.warning(self, "警告", "レシピを選択してください。")
             return
-        if not target_root or not argument:
-            QMessageBox.warning(self, "警告", "すべての項目を入力してください。")
+        if not target_root:
+            QMessageBox.warning(self, "警告", "ターゲットフォルダを指定してください。")
             return
 
         recipe_path = selected_items[0].data(Qt.UserRole)
@@ -399,6 +399,12 @@ class TripleStagePatchManager(QMainWindow):
         try:
             with open(recipe_path, "r", encoding="utf-8") as f:
                 recipe_raw_str = f.read()
+            
+            # レシピ内に引数プレースホルダー（$1 または {1}, {2}...）があるか判定
+            has_placeholders = bool(re.search(r'\$1|\{\d+\}', recipe_raw_str))
+            if has_placeholders and not argument:
+                QMessageBox.warning(self, "警告", "このレシピの適用には引数の入力が必要です。")
+                return
             
             concrete_recipe_str = self.replace_placeholders(recipe_raw_str, argument)
             recipe = json.loads(concrete_recipe_str)
