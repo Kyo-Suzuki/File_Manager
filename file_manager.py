@@ -6,10 +6,120 @@ import re
 from datetime import datetime
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, 
-                             QFileDialog, QPlainTextEdit, QMessageBox, 
+                             QFileDialog, QPlainTextEdit, QDialog,
                              QGroupBox, QListWidget, QListWidgetItem)
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
+
+# ---- OSの警告音を鳴らさない、完全無音・スタイリッシュな独自ダイアログシステム ----
+class CustomMessageBox(QDialog):
+    Yes = 1
+    No = 0
+    Ok = 1
+    Cancel = 0
+
+    def __init__(self, parent=None, title="通知", message="", icon_type="info", show_cancel=False):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setModal(True)
+        self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
+        self.resize(380, 160)
+        
+        # モダンライトモードの美しく消音されたUIデザイン
+        self.setStyleSheet("""
+            QDialog {
+                background-color: #ffffff;
+                border: 1px solid #dee2e6;
+                border-radius: 8px;
+            }
+            QLabel {
+                color: #212529;
+                font-size: 13px;
+                font-family: 'Segoe UI', 'Meiryo', sans-serif;
+            }
+            QPushButton {
+                background-color: #007bff;
+                color: #ffffff;
+                border: none;
+                border-radius: 4px;
+                padding: 8px 20px;
+                font-size: 12px;
+                font-family: 'Segoe UI', 'Meiryo', sans-serif;
+                font-weight: bold;
+                min-width: 90px;
+            }
+            QPushButton:hover {
+                background-color: #0056b3;
+            }
+            QPushButton:pressed {
+                background-color: #004085;
+            }
+            QPushButton#btn_cancel {
+                background-color: #6c757d;
+            }
+            QPushButton#btn_cancel:hover {
+                background-color: #5a6268;
+            }
+            QPushButton#btn_cancel:pressed {
+                background-color: #495057;
+            }
+        """)
+        
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(15)
+        
+        # メッセージテキスト
+        self.lbl_message = QLabel(message)
+        self.lbl_message.setWordWrap(True)
+        self.lbl_message.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.lbl_message, 1)
+        
+        # ボタンレイアウト
+        btn_layout = QHBoxLayout()
+        btn_layout.setSpacing(12)
+        btn_layout.setAlignment(Qt.AlignCenter)
+        
+        self.btn_ok = QPushButton("OK")
+        self.btn_ok.clicked.connect(self.accept)
+        
+        if icon_type == "question":
+            self.btn_ok.setText("はい")
+            
+        btn_layout.addWidget(self.btn_ok)
+        
+        if show_cancel:
+            self.btn_cancel = QPushButton("いいえ" if icon_type == "question" else "キャンセル")
+            self.btn_cancel.setObjectName("btn_cancel")
+            self.btn_cancel.clicked.connect(self.reject)
+            btn_layout.addWidget(self.btn_cancel)
+            
+        layout.addLayout(btn_layout)
+        
+    @staticmethod
+    def information(parent, title, message):
+        dlg = CustomMessageBox(parent, title, message, icon_type="info")
+        dlg.exec()
+        
+    @staticmethod
+    def warning(parent, title, message):
+        dlg = CustomMessageBox(parent, title, message, icon_type="warning")
+        dlg.exec()
+        
+    @staticmethod
+    def critical(parent, title, message):
+        dlg = CustomMessageBox(parent, title, message, icon_type="critical")
+        dlg.exec()
+        
+    @staticmethod
+    def question(parent, title, message, buttons=None):
+        # 既存コードとの互換性のため Yes/No を返すように設計
+        dlg = CustomMessageBox(parent, title, message, icon_type="question", show_cancel=True)
+        result = dlg.exec()
+        return CustomMessageBox.Yes if result == QDialog.Accepted else CustomMessageBox.No
+
+# 既存コードのQMessageBoxの呼び出しを、無音の独自システムへ一括オーバーライド
+QMessageBox = CustomMessageBox
 
 class TripleStagePatchManager(QMainWindow):
     def __init__(self):
@@ -264,12 +374,54 @@ class TripleStagePatchManager(QMainWindow):
                 recipe_data = json.load(f)
                 target_template = recipe_data.get("target_root", "")
             
+            # 日本語で分かりやすい処理概要をターミナルに試験出力
+            self.print_recipe_summary(recipe_data)
+            
             resolved_path = self.replace_placeholders(target_template, argument)
             self.txt_target.setText(os.path.normpath(resolved_path) if resolved_path else "")
             self.reload_history_list()
         except Exception as e:
             self.log(f"ターゲットパス解析エラー: {str(e)}")
             self.txt_target.clear()
+
+    def print_recipe_summary(self, recipe_data):
+        """レシピの処理手順を詳細なログ風フォーマットでターミナルに出力する"""
+        steps = recipe_data.get("steps", [])
+        if not steps:
+            print("[情報] 処理手順はありません。")
+            return
+            
+        for step in steps:
+            action = step.get("action")
+            if action == "copy_directory":
+                src = step.get("source") or step.get("source_relative", "")
+                dst = step.get("destination_relative", "")
+                print(f"[フォルダ同期] {src} -> {dst}")
+            elif action == "copy_file":
+                src = step.get("source") or step.get("source_relative", "")
+                dst = step.get("destination_relative", "")
+                print(f"[ファイルコピー] {src} -> {dst}")
+            elif action == "delete":
+                target = step.get("target_relative", "")
+                print(f"[削除] {target}")
+            elif action == "rename":
+                src = step.get("source_relative", "")
+                dst = step.get("destination_relative", "")
+                print(f"[名前変更] {src} -> {dst}")
+            elif action == "text_replace":
+                target = step.get("target_file", "")
+                replacements = step.get("replacements", [])
+                for find_str, replace_str in replacements:
+                    # 改行文字は可視化（\\n）してログの1行に美しく収める
+                    find_disp = find_str.replace("\n", "\\n")
+                    replace_disp = replace_str.replace("\n", "\\n")
+                    print(f"[文字列置換] {target}: \"{find_disp}\" -> \"{replace_disp}\"")
+            elif action == "text_append":
+                target = step.get("target_file", "")
+                text = step.get("text", "").replace("\n", "\\n")
+                print(f"[テキスト追記] {target}: \"{text}\"")
+            else:
+                print(f"[不明処理] {action}")
 
     def reload_history_list(self):
         """現在のターゲットフォルダにあるメタデータから、選択中レシピの履歴を表示する"""
