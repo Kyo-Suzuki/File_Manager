@@ -174,9 +174,9 @@ class TripleStagePatchManager(QMainWindow):
         arg_group = QGroupBox("パッチ構成（引数）")
         arg_layout = QVBoxLayout(arg_group)
         
-        arg_layout.addWidget(QLabel("注入する引数（$1）:"))
+        arg_layout.addWidget(QLabel("注入する引数（スペース区切りで複数指定可）:"))
         self.txt_argument = QLineEdit()
-        self.txt_argument.setPlaceholderText("例: 1002M")
+        self.txt_argument.setPlaceholderText("例: aa bb (それぞれ {1}, {2} に対応します)")
         self.txt_argument.setFixedHeight(45)
         self.txt_argument.setStyleSheet("font-size: 18px; font-weight: bold; color: #007bff;")
         self.txt_argument.textChanged.connect(self.resolve_target_path)
@@ -250,7 +250,7 @@ class TripleStagePatchManager(QMainWindow):
             self.resolve_target_path()
 
     def resolve_target_path(self):
-        """レシピ内のtarget_rootを読み込み、引数$1を置換して画面に反映する"""
+        """レシピ内のtarget_rootを読み込み、引数を置換して画面に反映する"""
         selected_recipes = self.lst_recipes.selectedItems()
         if not selected_recipes:
             self.txt_target.clear()
@@ -264,7 +264,7 @@ class TripleStagePatchManager(QMainWindow):
                 recipe_data = json.load(f)
                 target_template = recipe_data.get("target_root", "")
             
-            resolved_path = target_template.replace("$1", argument)
+            resolved_path = self.replace_placeholders(target_template, argument)
             self.txt_target.setText(os.path.normpath(resolved_path) if resolved_path else "")
             self.reload_history_list()
         except Exception as e:
@@ -321,6 +321,17 @@ class TripleStagePatchManager(QMainWindow):
         timestamp = datetime.now().strftime("%H:%M:%S")
         self.txt_log.appendPlainText(f"[{timestamp}] {text}")
 
+    def replace_placeholders(self, template_str, argument_str):
+        """$1 および {1}, {2}... 形式のプレースホルダーを引数リストで置換する"""
+        args = argument_str.split()
+        result = template_str
+        if args:
+            # 後方互換性: $1 を {1} のエイリアスとしてサポート
+            result = result.replace("$1", args[0])
+            for idx, arg in enumerate(args, start=1):
+                result = result.replace(f"{{{idx}}}", arg)
+        return result
+
     # ---- コアロジック：パッチ実行・復元エンジン ----
     def run_patch(self):
         target_root = self.txt_target.text()
@@ -346,7 +357,7 @@ class TripleStagePatchManager(QMainWindow):
             with open(recipe_path, "r", encoding="utf-8") as f:
                 recipe_raw_str = f.read()
             
-            concrete_recipe_str = recipe_raw_str.replace("$1", argument)
+            concrete_recipe_str = self.replace_placeholders(recipe_raw_str, argument)
             recipe = json.loads(concrete_recipe_str)
             encoding = recipe.get("encoding", "shift_jis")
 
