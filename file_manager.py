@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, 
                              QFileDialog, QPlainTextEdit, 
                              QGroupBox, QListWidget, QListWidgetItem)
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QFont
 from custom_dialog import QMessageBox
 
@@ -159,7 +159,31 @@ class TripleStagePatchManager(QMainWindow):
         history_vbox = QVBoxLayout()
         history_vbox.addWidget(QLabel("このレシピの適用履歴:"))
         self.lst_history = QListWidget()
-        self.lst_history.setStyleSheet("QListWidget { background-color: #f1f3f5; }")
+        self.lst_history.setStyleSheet("""
+            QListWidget {
+                background-color: #f8f9fa;
+                border: 1px solid #ced4da;
+                border-radius: 6px;
+                padding: 4px;
+            }
+            QListWidget::item {
+                /* カスタムQWidgetと衝突する余計な装飾をゼロ化 */
+                background: transparent;
+                border: none;
+                padding: 0px;
+                margin: 0px;
+            }
+            QListWidget::item:selected {
+                background-color: #e7f1ff;
+                border-radius: 6px;
+                border-left: 4px solid #007bff; /* 左端の美しい青アクセント線を復活 */
+            }
+            QListWidget::item:hover {
+                background-color: #f1f3f5;
+                border-radius: 6px;
+            }
+        """)
+        self.lst_history.setSpacing(4)  # アイテム間に物理的で非常にクリアな隙間を作成
         history_vbox.addWidget(self.lst_history)
         lists_layout.addLayout(history_vbox, 1)
         
@@ -535,13 +559,34 @@ class TripleStagePatchManager(QMainWindow):
             match_count = 0
             for h_id, entry in sorted(history.items(), reverse=True):
                 if entry.get("recipe_name") == recipe_name:
-                    # 引数を見出しにするフォーマット
                     arg_text = entry.get('argument', '引数なし')
-                    display_text = f"【{arg_text}】 ({h_id})"
                     
-                    item = QListWidgetItem(display_text)
+                    # 各アイテム専用のカスタムQWidgetコンテナを作成
+                    widget = QWidget()
+                    widget.setStyleSheet("background: transparent;") # 選択行の背景透過用
+                    widget.setFixedHeight(52)  # 文字が絶対に潰れないように高さをゆったりと固定化
+                    
+                    layout = QVBoxLayout(widget)
+                    layout.setContentsMargins(12, 5, 10, 5)
+                    layout.setSpacing(3)
+                    
+                    # 1行目: メイン引数のみをダイレクトに大きめ・太字で表示
+                    lbl_top = QLabel(arg_text)
+                    lbl_top.setStyleSheet("font-size: 13px; font-weight: bold; color: #212529; background: transparent;")
+                    
+                    # 2行目: パッチIDを小さめ・薄め（グレー）で表示（記号なしの生ID）
+                    lbl_bottom = QLabel(h_id)
+                    lbl_bottom.setStyleSheet("font-size: 10px; color: #868e96; background: transparent; padding-left: 2px;")
+                    
+                    layout.addWidget(lbl_top)
+                    layout.addWidget(lbl_bottom)
+                    
+                    item = QListWidgetItem()
                     item.setData(Qt.UserRole, h_id) # 内部データとしてIDを保持
+                    item.setSizeHint(QSize(200, 52)) # 明示的なサイズヒントで完全保証
+                    
                     self.lst_history.addItem(item)
+                    self.lst_history.setItemWidget(item, widget)
                     match_count += 1
             
             if match_count > 0:
@@ -641,10 +686,6 @@ class TripleStagePatchManager(QMainWindow):
                 recipe = json.loads(concrete_recipe_str)
                 encoding = recipe.get("encoding", "shift_jis")
 
-                history_id = f"PATCH_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-                if concrete_val1:
-                    history_id += f"_{concrete_val1}"
-
                 self.log(f"➢ [{concrete_val1 or '個別適用'}] 適用先: {resolved_target_root}")
                 affected_files = []
 
@@ -656,6 +697,15 @@ class TripleStagePatchManager(QMainWindow):
                             master_meta = json.load(f)
                     else:
                         master_meta = {"history": {}, "initial_backups": {}}
+
+                    # 衝突しないユニークなパッチID生成 (引数なし、秒数末尾に_00, _01とインクリメント)
+                    base_id = f"PATCH_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                    seq = 0
+                    while True:
+                        history_id = f"{base_id}_{seq:02d}"
+                        if history_id not in master_meta.get("history", {}):
+                            break
+                        seq += 1
 
                     current_entry = {
                         "timestamp": datetime.now().isoformat(),
