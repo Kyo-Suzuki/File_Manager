@@ -171,17 +171,61 @@ class TripleStagePatchManager(QMainWindow):
         # 右カラム: 操作と実行
         right_column = QVBoxLayout()
 
-        # 引数入力
+        # 引数入力（3連レイアウト）
         arg_group = QGroupBox("パッチ構成（引数）")
         arg_layout = QVBoxLayout(arg_group)
         
-        arg_layout.addWidget(QLabel("注入する引数（スペース区切りで複数指定可）:"))
-        self.txt_argument = QLineEdit()
-        self.txt_argument.setPlaceholderText("例: aa bb (それぞれ {1}, {2} に対応します)")
-        self.txt_argument.setFixedHeight(45)
-        self.txt_argument.setStyleSheet("font-size: 18px; font-weight: bold; color: #007bff;")
-        self.txt_argument.textChanged.connect(self.resolve_target_path)
-        arg_layout.addWidget(self.txt_argument)
+        # 共通のスマートな引数スタイル
+        arg_style = """
+            QLineEdit {
+                font-size: 15px; 
+                font-weight: bold; 
+                color: #007bff;
+                background-color: #ffffff;
+                border: 1px solid #dee2e6;
+                border-radius: 4px;
+                padding: 6px;
+            }
+            QLineEdit:disabled {
+                background-color: #e9ecef;
+                color: #6c757d;
+                border: 1px solid #dee2e6;
+            }
+        """
+
+        self.lbl_arg1 = QLabel("引数 1 (カンマ区切りで複数指定可):")
+        self.lbl_arg1.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
+        self.txt_arg1 = QLineEdit()
+        self.txt_arg1.setPlaceholderText("レシピを選択してください")
+        self.txt_arg1.setEnabled(False)
+        self.txt_arg1.setFixedHeight(38)
+        self.txt_arg1.setStyleSheet(arg_style)
+        self.txt_arg1.textChanged.connect(self.resolve_target_path)
+        
+        self.lbl_arg2 = QLabel("引数 2 (個別指定のみ):")
+        self.lbl_arg2.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
+        self.txt_arg2 = QLineEdit()
+        self.txt_arg2.setPlaceholderText("レシピを選択してください")
+        self.txt_arg2.setEnabled(False)
+        self.txt_arg2.setFixedHeight(38)
+        self.txt_arg2.setStyleSheet(arg_style)
+        self.txt_arg2.textChanged.connect(self.resolve_target_path)
+        
+        self.lbl_arg3 = QLabel("引数 3 (個別指定のみ):")
+        self.lbl_arg3.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
+        self.txt_arg3 = QLineEdit()
+        self.txt_arg3.setPlaceholderText("レシピを選択してください")
+        self.txt_arg3.setEnabled(False)
+        self.txt_arg3.setFixedHeight(38)
+        self.txt_arg3.setStyleSheet(arg_style)
+        self.txt_arg3.textChanged.connect(self.resolve_target_path)
+
+        arg_layout.addWidget(self.lbl_arg1)
+        arg_layout.addWidget(self.txt_arg1)
+        arg_layout.addWidget(self.lbl_arg2)
+        arg_layout.addWidget(self.txt_arg2)
+        arg_layout.addWidget(self.lbl_arg3)
+        arg_layout.addWidget(self.txt_arg3)
         
         right_column.addWidget(arg_group)
 
@@ -238,8 +282,20 @@ class TripleStagePatchManager(QMainWindow):
         
         for file in os.listdir(recipe_dir):
             if file.endswith(".json"):
-                item = QListWidgetItem(file)
-                item.setData(Qt.UserRole, os.path.join(recipe_dir, file))
+                full_path = os.path.join(recipe_dir, file)
+                # フォールバックとして拡張子を除いたファイル名を用意
+                display_name = os.path.splitext(file)[0]
+                try:
+                    with open(full_path, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                        recipe_name = data.get("recipe_name")
+                        if recipe_name:
+                            display_name = recipe_name
+                except Exception as e:
+                    self.log(f"レシピ読み込み失敗 ({file}): {str(e)}")
+                
+                item = QListWidgetItem(display_name)
+                item.setData(Qt.UserRole, full_path)
                 self.lst_recipes.addItem(item)
         self.log(f"レシピを {self.lst_recipes.count()} 件読み込みました。")
 
@@ -255,20 +311,78 @@ class TripleStagePatchManager(QMainWindow):
         selected_recipes = self.lst_recipes.selectedItems()
         if not selected_recipes:
             self.txt_target.clear()
+            self.txt_argument.clear()
+            self.txt_argument.setEnabled(False)
+            self.txt_argument.setPlaceholderText("レシピを選択してください")
+            return
+
+    def resolve_target_path(self):
+        """レシピ内のtarget_rootを読み込み、引数を置換して画面に反映する"""
+        selected_recipes = self.lst_recipes.selectedItems()
+        if not selected_recipes:
+            self.txt_target.clear()
+            for txt_arg in [self.txt_arg1, self.txt_arg2, self.txt_arg3]:
+                txt_arg.clear()
+                txt_arg.setEnabled(False)
+                txt_arg.setPlaceholderText("レシピを選択してください")
             return
 
         recipe_path = selected_recipes[0].data(Qt.UserRole)
-        argument = self.txt_argument.text().strip()
 
         try:
             with open(recipe_path, "r", encoding="utf-8") as f:
-                recipe_data = json.load(f)
-                target_template = recipe_data.get("target_root", "")
+                recipe_raw_str = f.read()
+            
+            # 引数のプレースホルダー（{1}, {2}, {3} および $1）から、求められている最大引数個数を自動解析
+            placeholder_indices = [int(n) for n in re.findall(r'\{(\d+)\}', recipe_raw_str)]
+            if "$1" in recipe_raw_str:
+                placeholder_indices.append(1)
+            
+            max_args_needed = max(placeholder_indices) if placeholder_indices else 0
+            
+            # 1. 引数1のアクティブ制御
+            if max_args_needed >= 1:
+                self.txt_arg1.setEnabled(True)
+                self.txt_arg1.setPlaceholderText("引数1を入力 (複数指定はカンマ区切り, 例: 8,9,10)")
+            else:
+                self.txt_arg1.clear()
+                self.txt_arg1.setEnabled(False)
+                self.txt_arg1.setPlaceholderText("不要")
+
+            # 2. 引数2のアクティブ制御
+            if max_args_needed >= 2:
+                self.txt_arg2.setEnabled(True)
+                self.txt_arg2.setPlaceholderText("引数2を入力 (単一値のみ)")
+            else:
+                self.txt_arg2.clear()
+                self.txt_arg2.setEnabled(False)
+                self.txt_arg2.setPlaceholderText("不要")
+
+            # 3. 引数3のアクティブ制御
+            if max_args_needed >= 3:
+                self.txt_arg3.setEnabled(True)
+                self.txt_arg3.setPlaceholderText("引数3を入力 (単一値のみ)")
+            else:
+                self.txt_arg3.clear()
+                self.txt_arg3.setEnabled(False)
+                self.txt_arg3.setPlaceholderText("不要")
+
+            recipe_data = json.loads(recipe_raw_str)
+            target_template = recipe_data.get("target_root", "")
             
             # 日本語で分かりやすい処理概要をターミナルに試験出力
             self.print_recipe_summary(recipe_data)
             
-            resolved_path = self.replace_placeholders(target_template, argument)
+            # プレビュー表示用: 引数1がカンマ区切りの場合は「最初の1つ目」を抜き取ってパスプレビューを解決
+            val1_full = self.txt_arg1.text().strip()
+            val1_list = [v.strip() for v in val1_full.split(",") if v.strip()]
+            preview_val1 = val1_list[0] if val1_list else ""
+            
+            val2 = self.txt_arg2.text().strip()
+            val3 = self.txt_arg3.text().strip()
+            
+            preview_args = [preview_val1, val2, val3]
+            resolved_path = self.replace_placeholders(target_template, preview_args)
             self.txt_target.setText(os.path.normpath(resolved_path) if resolved_path else "")
             self.reload_history_list()
         except Exception as e:
@@ -364,199 +478,262 @@ class TripleStagePatchManager(QMainWindow):
         timestamp = datetime.now().strftime("%H:%M:%S")
         self.txt_log.appendPlainText(f"[{timestamp}] {text}")
 
-    def replace_placeholders(self, template_str, argument_str):
-        """$1 および {1}, {2}... 形式のプレースホルダーを引数リストで置換する"""
-        args = argument_str.split()
+    def replace_placeholders(self, template_str, argument_data):
+        """$1 および {1}, {2}, {3} 形式のプレースホルダーを置換する (文字列およびリストに両対応)"""
+        if isinstance(argument_data, (list, tuple)):
+            args = argument_data
+        else:
+            args = argument_data.split() if argument_data else []
+            
         result = template_str
         if args:
-            # 後方互換性: $1 を {1} のエイリアスとしてサポート
-            result = result.replace("$1", args[0])
+            # 後方互換性: $1 を最初の引数のエイリアスとしてサポート
+            if len(args) > 0 and args[0]:
+                result = result.replace("$1", args[0])
             for idx, arg in enumerate(args, start=1):
-                result = result.replace(f"{{{idx}}}", arg)
+                if arg is not None:
+                    result = result.replace(f"{{{idx}}}", str(arg))
         return result
 
     # ---- コアロジック：パッチ実行・復元エンジン ----
     def run_patch(self):
-        target_root = self.txt_target.text().strip()
-        argument = self.txt_argument.text().strip()
-        
         selected_items = self.lst_recipes.selectedItems()
         if not selected_items:
             QMessageBox.warning(self, "警告", "レシピを選択してください。")
             return
-        if not target_root:
-            QMessageBox.warning(self, "警告", "ターゲットフォルダを指定してください。")
-            return
 
         recipe_path = selected_items[0].data(Qt.UserRole)
-        history_id = f"PATCH_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
         
-        self.log("----------------------------------------")
-        self.log(f"パッチ適用開始 ID: {history_id}")
-
-        affected_files = [] # 今回触るファイルを記録
-
         try:
             with open(recipe_path, "r", encoding="utf-8") as f:
                 recipe_raw_str = f.read()
             
-            # レシピ内に引数プレースホルダー（$1 または {1}, {2}...）があるか判定
-            has_placeholders = bool(re.search(r'\$1|\{\d+\}', recipe_raw_str))
-            if has_placeholders and not argument:
-                QMessageBox.warning(self, "警告", "このレシピの適用には引数の入力が必要です。")
-                return
+            # レシピデータを仮パースして target_root のテンプレート文字列や最大引数要求数を取得
+            temp_recipe = json.loads(recipe_raw_str)
+            target_root_template = temp_recipe.get("target_root", "")
             
-            concrete_recipe_str = self.replace_placeholders(recipe_raw_str, argument)
-            recipe = json.loads(concrete_recipe_str)
-            encoding = recipe.get("encoding", "shift_jis")
+            placeholder_indices = [int(n) for n in re.findall(r'\{(\d+)\}', recipe_raw_str)]
+            if "$1" in recipe_raw_str:
+                placeholder_indices.append(1)
+            max_args_needed = max(placeholder_indices) if placeholder_indices else 0
+            
+            # 各引数の入力値取得
+            val1_full = self.txt_arg1.text().strip()
+            val2 = self.txt_arg2.text().strip()
+            val3 = self.txt_arg3.text().strip()
+            
+            # 引数1のみカンマで分割して実行リストを作成
+            val1_list = [v.strip() for v in val1_full.split(",") if v.strip()]
+            if not val1_list:
+                val1_list = [""] # 未入力の場合は空文字1件として扱う
 
-            meta_path = os.path.join(target_root, self.META_FILE_NAME)
-            if os.path.exists(meta_path):
-                with open(meta_path, "r", encoding="utf-8") as f:
-                    master_meta = json.load(f)
-            else:
-                master_meta = {"history": {}, "initial_backups": {}}
+            # バリデーションチェック
+            if max_args_needed >= 1 and not val1_list[0]:
+                QMessageBox.warning(self, "警告", "引数 1 の入力が必要です。")
+                return
+            if max_args_needed >= 2 and not val2:
+                QMessageBox.warning(self, "警告", "引数 2 の入力が必要です。")
+                return
+            if max_args_needed >= 3 and not val3:
+                QMessageBox.warning(self, "警告", "引数 3 の入力が必要です。")
+                return
 
-            current_entry = {
-                "timestamp": datetime.now().isoformat(),
-                "recipe_name": recipe.get("recipe_name"),
-                "argument": argument,
-                "status": "success",
-                "affected_files": []
-            }
+            self.log("----------------------------------------")
+            self.log(f"一括パッチ適用処理を開始します (全 {len(val1_list)} 件)...")
 
-            for step in recipe.get("steps", []):
-                action = step.get("action")
+            success_count = 0
+            failures = []
+
+            for concrete_val1 in val1_list:
+                current_args = [concrete_val1, val2, val3]
+                display_args_str = ", ".join(filter(None, current_args))
                 
-                if action == "copy_directory":
-                    rel_dst = step.get("destination_relative")
-                    src = step.get("source") or step.get("source_relative")
-                    dst = os.path.join(target_root, rel_dst)
-                    if not src or not os.path.exists(src): raise FileNotFoundError(f"ソース不在: {src}")
-                    
-                    should_backup = step.get("backup", False)
-                    if should_backup and os.path.exists(dst):
-                        bak_dir = dst + ".orig_dir"
-                        if not os.path.exists(bak_dir):
-                            shutil.copytree(dst, bak_dir)
-                            master_meta["initial_backups"][rel_dst] = bak_dir
-                    
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    if os.path.exists(dst): shutil.rmtree(dst)
-                    shutil.copytree(src, dst)
-                    affected_files.append(rel_dst)
-                    self.log(f"[同期] {rel_dst} 完了")
+                # ターゲットごとのパス置換解決
+                resolved_target_root = self.replace_placeholders(target_root_template, current_args)
+                resolved_target_root = os.path.normpath(resolved_target_root)
+                
+                if not resolved_target_root or resolved_target_root == ".":
+                    self.log(f"❌ エラー [{concrete_val1}]: ターゲットフォルダのパス解決に失敗しました。")
+                    failures.append((concrete_val1 or "単一適用", "ターゲットフォルダのパス解決失敗"))
+                    continue
 
-                elif action == "copy_file":
-                    rel_dst = step.get("destination_relative")
-                    src = step.get("source") or step.get("source_relative")
-                    dst = os.path.join(target_root, rel_dst)
-                    if not src or not os.path.exists(src): raise FileNotFoundError(f"ソース不在: {src}")
-                    
-                    should_backup = step.get("backup", False)
-                    if should_backup and os.path.exists(dst):
-                        bak_path = dst + ".orig"
-                        if not os.path.exists(bak_path):
-                            shutil.copy2(dst, bak_path)
-                            master_meta["initial_backups"][rel_dst] = bak_path
-                    
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    shutil.copy2(src, dst)
-                    affected_files.append(rel_dst)
-                    self.log(f"[コピー] {rel_dst} 完了")
+                # レシピ文字列自体の置換解決とJSONロード
+                concrete_recipe_str = self.replace_placeholders(recipe_raw_str, current_args)
+                recipe = json.loads(concrete_recipe_str)
+                encoding = recipe.get("encoding", "shift_jis")
 
-                elif action == "delete":
-                    rel_target = step.get("target_relative")
-                    full_target = os.path.join(target_root, rel_target)
-                    if not os.path.exists(full_target):
-                        self.log(f"[スキップ] 削除対象不在: {rel_target}")
-                        continue
-                    
-                    should_backup = step.get("backup", True)
-                    if should_backup:
-                        bak_suffix = ".orig_dir" if os.path.isdir(full_target) else ".orig"
-                        bak_path = full_target + bak_suffix
-                        if not os.path.exists(bak_path):
-                            if os.path.isdir(full_target): shutil.copytree(full_target, bak_path)
-                            else: shutil.copy2(full_target, bak_path)
-                            master_meta["initial_backups"][rel_target] = bak_path
-                    
-                    if os.path.isdir(full_target): shutil.rmtree(full_target)
-                    else: os.remove(full_target)
-                    affected_files.append(rel_target)
-                    self.log(f"[削除] {rel_target} 完了")
+                history_id = f"PATCH_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                if concrete_val1:
+                    history_id += f"_{concrete_val1}"
 
-                elif action == "rename":
-                    rel_src = step.get("source_relative")
-                    rel_dst = step.get("destination_relative")
-                    full_src = os.path.join(target_root, rel_src)
-                    full_dst = os.path.join(target_root, rel_dst)
-                    if not os.path.exists(full_src): raise FileNotFoundError(f"対象不在: {rel_src}")
-                    
-                    os.rename(full_src, full_dst)
-                    affected_files.append(rel_dst) # 復旧時はdstを消すor戻す
-                    self.log(f"[改名] {rel_src} -> {rel_dst}")
+                self.log(f"➢ [{concrete_val1 or '個別適用'}] 適用先: {resolved_target_root}")
+                affected_files = []
 
-                elif action == "text_replace":
-                    rel_target = step.get("target_file")
-                    full_target = os.path.join(target_root, rel_target)
-                    if not os.path.exists(full_target): raise FileNotFoundError(f"ファイル不在: {rel_target}")
-                    
-                    should_backup = step.get("backup", True)
-                    if should_backup:
-                        bak_path = full_target + ".orig"
-                        if not os.path.exists(bak_path):
-                            shutil.copy2(full_target, bak_path)
-                            master_meta["initial_backups"][rel_target] = bak_path
-                    
-                    with open(full_target, "r", encoding=encoding, errors="ignore") as f:
-                        content = f.read()
-                    
-                    is_regex = step.get("regex", False)
-                    for find_str, replace_str in step.get("replacements", []):
-                        if is_regex:
-                            content = re.sub(find_str, replace_str, content)
-                        else:
-                            if find_str not in content:
-                                raise ValueError(f"置換対象不在: '{find_str}' ({rel_target})")
-                            content = content.replace(find_str, replace_str)
-                    
-                    with open(full_target, "w", encoding=encoding, newline="") as f:
-                        f.write(content)
-                    if rel_target not in affected_files: affected_files.append(rel_target)
-                    self.log(f"[置換] {rel_target} 完了")
+                try:
+                    # 個別ターゲットフォルダの履歴メタデータ読み込み
+                    meta_path = os.path.join(resolved_target_root, self.META_FILE_NAME)
+                    if os.path.exists(meta_path):
+                        with open(meta_path, "r", encoding="utf-8") as f:
+                            master_meta = json.load(f)
+                    else:
+                        master_meta = {"history": {}, "initial_backups": {}}
 
-                elif action == "text_append":
-                    rel_target = step.get("target_file")
-                    text = step.get("text", "")
-                    full_target = os.path.join(target_root, rel_target)
-                    if not os.path.exists(full_target): raise FileNotFoundError(f"ファイル不在: {rel_target}")
-                    
-                    should_backup = step.get("backup", True)
-                    if should_backup:
-                        bak_path = full_target + ".orig"
-                        if not os.path.exists(bak_path):
-                            shutil.copy2(full_target, bak_path)
-                            master_meta["initial_backups"][rel_target] = bak_path
-                    
-                    with open(full_target, "a", encoding=encoding) as f:
-                        f.write("\n" + text)
-                    if rel_target not in affected_files: affected_files.append(rel_target)
-                    self.log(f"[追記] {rel_target} 完了")
+                    current_entry = {
+                        "timestamp": datetime.now().isoformat(),
+                        "recipe_name": recipe.get("recipe_name"),
+                        "argument": display_args_str,
+                        "status": "success",
+                        "affected_files": []
+                    }
 
-            current_entry["affected_files"] = affected_files
-            master_meta["history"][history_id] = current_entry
-            with open(meta_path, "w", encoding="utf-8") as f:
-                json.dump(master_meta, f, ensure_ascii=False, indent=2)
+                    # 各処理ステップを安全に実行
+                    for step in recipe.get("steps", []):
+                        action = step.get("action")
+                        
+                        if action == "copy_directory":
+                            rel_dst = step.get("destination_relative")
+                            src = step.get("source") or step.get("source_relative")
+                            dst = os.path.join(resolved_target_root, rel_dst)
+                            if not src or not os.path.exists(src): raise FileNotFoundError(f"ソース不在: {src}")
+                            
+                            should_backup = step.get("backup", False)
+                            if should_backup and os.path.exists(dst):
+                                bak_dir = dst + ".orig_dir"
+                                if not os.path.exists(bak_dir):
+                                    shutil.copytree(dst, bak_dir)
+                                    master_meta["initial_backups"][rel_dst] = bak_dir
+                            
+                            os.makedirs(os.path.dirname(dst), exist_ok=True)
+                            if os.path.exists(dst): shutil.rmtree(dst)
+                            shutil.copytree(src, dst)
+                            affected_files.append(rel_dst)
+                            self.log(f"  [同期] {rel_dst} 完了")
 
-            self.log("➔ パッチ適用完了。")
+                        elif action == "copy_file":
+                            rel_dst = step.get("destination_relative")
+                            src = step.get("source") or step.get("source_relative")
+                            dst = os.path.join(resolved_target_root, rel_dst)
+                            if not src or not os.path.exists(src): raise FileNotFoundError(f"ソース不在: {src}")
+                            
+                            should_backup = step.get("backup", False)
+                            if should_backup and os.path.exists(dst):
+                                bak_path = dst + ".orig"
+                                if not os.path.exists(bak_path):
+                                    shutil.copy2(dst, bak_path)
+                                    master_meta["initial_backups"][rel_dst] = bak_path
+                            
+                            os.makedirs(os.path.dirname(dst), exist_ok=True)
+                            shutil.copy2(src, dst)
+                            affected_files.append(rel_dst)
+                            self.log(f"  [コピー] {rel_dst} 完了")
+
+                        elif action == "delete":
+                            rel_target = step.get("target_relative")
+                            full_target = os.path.join(resolved_target_root, rel_target)
+                            if not os.path.exists(full_target):
+                                self.log(f"  [スキップ] 削除対象不在: {rel_target}")
+                                continue
+                            
+                            should_backup = step.get("backup", True)
+                            if should_backup:
+                                bak_suffix = ".orig_dir" if os.path.isdir(full_target) else ".orig"
+                                bak_path = full_target + bak_suffix
+                                if not os.path.exists(bak_path):
+                                    if os.path.isdir(full_target): shutil.copytree(full_target, bak_path)
+                                    else: shutil.copy2(full_target, bak_path)
+                                    master_meta["initial_backups"][rel_target] = bak_path
+                            
+                            if os.path.isdir(full_target): shutil.rmtree(full_target)
+                            else: os.remove(full_target)
+                            affected_files.append(rel_target)
+                            self.log(f"  [削除] {rel_target} 完了")
+
+                        elif action == "rename":
+                            rel_src = step.get("source_relative")
+                            rel_dst = step.get("destination_relative")
+                            full_src = os.path.join(resolved_target_root, rel_src)
+                            full_dst = os.path.join(resolved_target_root, rel_dst)
+                            if not os.path.exists(full_src): raise FileNotFoundError(f"対象不在: {rel_src}")
+                            
+                            os.rename(full_src, full_dst)
+                            affected_files.append(rel_dst)
+                            self.log(f"  [改名] {rel_src} -> {rel_dst}")
+
+                        elif action == "text_replace":
+                            rel_target = step.get("target_file")
+                            full_target = os.path.join(resolved_target_root, rel_target)
+                            if not os.path.exists(full_target): raise FileNotFoundError(f"ファイル不在: {rel_target}")
+                            
+                            should_backup = step.get("backup", True)
+                            if should_backup:
+                                bak_path = full_target + ".orig"
+                                if not os.path.exists(bak_path):
+                                    shutil.copy2(full_target, bak_path)
+                                    master_meta["initial_backups"][rel_target] = bak_path
+                            
+                            with open(full_target, "r", encoding=encoding, errors="ignore") as f:
+                                content = f.read()
+                            
+                            is_regex = step.get("regex", False)
+                            for find_str, replace_str in step.get("replacements", []):
+                                if is_regex:
+                                    content = re.sub(find_str, replace_str, content)
+                                else:
+                                    if find_str not in content:
+                                        raise ValueError(f"置換対象不在: '{find_str}' ({rel_target})")
+                                    content = content.replace(find_str, replace_str)
+                            
+                            with open(full_target, "w", encoding=encoding, newline="") as f:
+                                f.write(content)
+                            if rel_target not in affected_files: affected_files.append(rel_target)
+                            self.log(f"  [置換] {rel_target} 完了")
+
+                        elif action == "text_append":
+                            rel_target = step.get("target_file")
+                            text = step.get("text", "")
+                            full_target = os.path.join(resolved_target_root, rel_target)
+                            if not os.path.exists(full_target): raise FileNotFoundError(f"ファイル不在: {rel_target}")
+                            
+                            should_backup = step.get("backup", True)
+                            if should_backup:
+                                bak_path = full_target + ".orig"
+                                if not os.path.exists(bak_path):
+                                    shutil.copy2(full_target, bak_path)
+                                    master_meta["initial_backups"][rel_target] = bak_path
+                            
+                            with open(full_target, "a", encoding=encoding) as f:
+                                f.write("\n" + text)
+                            if rel_target not in affected_files: affected_files.append(rel_target)
+                            self.log(f"  [追記] {rel_target} 完了")
+
+                    current_entry["affected_files"] = affected_files
+                    master_meta["history"][history_id] = current_entry
+                    
+                    # メタデータを保存
+                    os.makedirs(resolved_target_root, exist_ok=True)
+                    with open(meta_path, "w", encoding="utf-8") as f:
+                        json.dump(master_meta, f, ensure_ascii=False, indent=2)
+
+                    self.log(f"➔ [{concrete_val1 or '個別適用'}] パッチ適用完了。")
+                    success_count += 1
+                except Exception as e_inner:
+                    self.log(f"❌ エラー [{concrete_val1 or '個別適用'}]: {str(e_inner)}")
+                    failures.append((concrete_val1 or "個別適用", str(e_inner)))
+
+            # 全ループ終了後の処理
             self.reload_history_list()
             QApplication.processEvents()
-            QMessageBox.information(self, "完了", f"パッチを適用しました。\n引数: {argument}")
+
+            if failures:
+                fail_msgs = "\n".join([f"・{val}: {err}" for val, err in failures])
+                QMessageBox.warning(self, "適用完了 (一部失敗あり)", 
+                                    f"一括パッチ適用処理が完了しました。\n\n成功件数: {success_count}件\n失敗件数: {len(failures)}件\n\n失敗した詳細情報:\n{fail_msgs}")
+            else:
+                QMessageBox.information(self, "完了", f"すべてのターゲットへのパッチ適用が正常に完了しました！\n総適用数: {success_count}件")
 
         except Exception as e:
-            self.log(f"❌ エラー: {str(e)}")
-            QMessageBox.critical(self, "エラー", f"失敗しました:\n{str(e)}")
+            self.log(f"❌ システムエラー: {str(e)}")
+            QMessageBox.critical(self, "エラー", f"予期せぬ重大なエラーが発生しました:\n{str(e)}")
 
     def run_undo_selected(self):
         """選択した履歴に関連するファイルのみを .orig または .orig_dir から戻す"""
