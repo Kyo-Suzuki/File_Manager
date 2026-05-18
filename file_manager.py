@@ -193,8 +193,34 @@ class TripleStagePatchManager(QMainWindow):
             }
         """
 
+        # ボタン専用のスタイリッシュなCSSスタイル
+        btn_file_style = """
+            QPushButton {
+                background-color: #f8f9fa;
+                border: 1px solid #ced4da;
+                border-radius: 4px;
+                color: #495057;
+                font-weight: bold;
+                font-size: 12px;
+            }
+            QPushButton:hover {
+                background-color: #e2e6ea;
+                border-color: #adb5bd;
+            }
+            QPushButton:pressed {
+                background-color: #dae0e5;
+            }
+            QPushButton:disabled {
+                background-color: #e9ecef;
+                color: #adb5bd;
+                border-color: #dee2e6;
+            }
+        """
+
+        # 引数 1 スロット (カンマ区切り複数選択可)
         self.lbl_arg1 = QLabel("引数 1 (カンマ区切りで複数指定可):")
         self.lbl_arg1.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
+        arg1_row = QHBoxLayout()
         self.txt_arg1 = QLineEdit()
         self.txt_arg1.setPlaceholderText("レシピを選択してください")
         self.txt_arg1.setEnabled(False)
@@ -202,8 +228,20 @@ class TripleStagePatchManager(QMainWindow):
         self.txt_arg1.setStyleSheet(arg_style)
         self.txt_arg1.textChanged.connect(self.resolve_target_path)
         
+        self.btn_file1 = QPushButton("参照...")
+        self.btn_file1.setFixedWidth(75)
+        self.btn_file1.setFixedHeight(38)
+        self.btn_file1.setEnabled(False)
+        self.btn_file1.setStyleSheet(btn_file_style)
+        self.btn_file1.clicked.connect(self.browse_arg1_files)
+        
+        arg1_row.addWidget(self.txt_arg1)
+        arg1_row.addWidget(self.btn_file1)
+        
+        # 引数 2 スロット (単一選択)
         self.lbl_arg2 = QLabel("引数 2 (個別指定のみ):")
         self.lbl_arg2.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
+        arg2_row = QHBoxLayout()
         self.txt_arg2 = QLineEdit()
         self.txt_arg2.setPlaceholderText("レシピを選択してください")
         self.txt_arg2.setEnabled(False)
@@ -211,21 +249,43 @@ class TripleStagePatchManager(QMainWindow):
         self.txt_arg2.setStyleSheet(arg_style)
         self.txt_arg2.textChanged.connect(self.resolve_target_path)
         
+        self.btn_file2 = QPushButton("参照...")
+        self.btn_file2.setFixedWidth(75)
+        self.btn_file2.setFixedHeight(38)
+        self.btn_file2.setEnabled(False)
+        self.btn_file2.setStyleSheet(btn_file_style)
+        self.btn_file2.clicked.connect(self.browse_arg2_file)
+        
+        arg2_row.addWidget(self.txt_arg2)
+        arg2_row.addWidget(self.btn_file2)
+        
+        # 引数 3 スロット (単一選択)
         self.lbl_arg3 = QLabel("引数 3 (個別指定のみ):")
         self.lbl_arg3.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
+        arg3_row = QHBoxLayout()
         self.txt_arg3 = QLineEdit()
         self.txt_arg3.setPlaceholderText("レシピを選択してください")
         self.txt_arg3.setEnabled(False)
         self.txt_arg3.setFixedHeight(38)
         self.txt_arg3.setStyleSheet(arg_style)
         self.txt_arg3.textChanged.connect(self.resolve_target_path)
+        
+        self.btn_file3 = QPushButton("参照...")
+        self.btn_file3.setFixedWidth(75)
+        self.btn_file3.setFixedHeight(38)
+        self.btn_file3.setEnabled(False)
+        self.btn_file3.setStyleSheet(btn_file_style)
+        self.btn_file3.clicked.connect(self.browse_arg3_file)
+        
+        arg3_row.addWidget(self.txt_arg3)
+        arg3_row.addWidget(self.btn_file3)
 
         arg_layout.addWidget(self.lbl_arg1)
-        arg_layout.addWidget(self.txt_arg1)
+        arg_layout.addLayout(arg1_row)
         arg_layout.addWidget(self.lbl_arg2)
-        arg_layout.addWidget(self.txt_arg2)
+        arg_layout.addLayout(arg2_row)
         arg_layout.addWidget(self.lbl_arg3)
-        arg_layout.addWidget(self.txt_arg3)
+        arg_layout.addLayout(arg3_row)
         
         right_column.addWidget(arg_group)
 
@@ -272,6 +332,25 @@ class TripleStagePatchManager(QMainWindow):
             self.txt_recipe_dir.setText(os.path.normpath(dir_path))
             self.reload_recipes_list()
 
+    def browse_arg1_files(self):
+        """引数1用のファイルを複数選択し、カンマ区切りで入力欄にフィルする"""
+        files, _ = QFileDialog.getOpenFileNames(self, "引数 1 用のファイル選択（複数選択可）")
+        if files:
+            normalized_paths = [os.path.normpath(f) for f in files]
+            self.txt_arg1.setText(",".join(normalized_paths))
+
+    def browse_arg2_file(self):
+        """引数2用のファイルを単一選択し、入力欄にフィルする"""
+        file_path, _ = QFileDialog.getOpenFileName(self, "引数 2 用のファイル選択")
+        if file_path:
+            self.txt_arg2.setText(os.path.normpath(file_path))
+
+    def browse_arg3_file(self):
+        """引数3用のファイルを単一選択し、入力欄にフィルする"""
+        file_path, _ = QFileDialog.getOpenFileName(self, "引数 3 用のファイル選択")
+        if file_path:
+            self.txt_arg3.setText(os.path.normpath(file_path))
+
     def reload_recipes_list(self):
         self.lst_recipes.clear()
         self.lst_history.clear()
@@ -311,20 +390,12 @@ class TripleStagePatchManager(QMainWindow):
         selected_recipes = self.lst_recipes.selectedItems()
         if not selected_recipes:
             self.txt_target.clear()
-            self.txt_argument.clear()
-            self.txt_argument.setEnabled(False)
-            self.txt_argument.setPlaceholderText("レシピを選択してください")
-            return
-
-    def resolve_target_path(self):
-        """レシピ内のtarget_rootを読み込み、引数を置換して画面に反映する"""
-        selected_recipes = self.lst_recipes.selectedItems()
-        if not selected_recipes:
-            self.txt_target.clear()
             for txt_arg in [self.txt_arg1, self.txt_arg2, self.txt_arg3]:
                 txt_arg.clear()
                 txt_arg.setEnabled(False)
                 txt_arg.setPlaceholderText("レシピを選択してください")
+            for btn_file in [self.btn_file1, self.btn_file2, self.btn_file3]:
+                btn_file.setEnabled(False)
             return
 
         recipe_path = selected_recipes[0].data(Qt.UserRole)
@@ -343,28 +414,34 @@ class TripleStagePatchManager(QMainWindow):
             # 1. 引数1のアクティブ制御
             if max_args_needed >= 1:
                 self.txt_arg1.setEnabled(True)
+                self.btn_file1.setEnabled(True)
                 self.txt_arg1.setPlaceholderText("引数1を入力 (複数指定はカンマ区切り, 例: 8,9,10)")
             else:
                 self.txt_arg1.clear()
                 self.txt_arg1.setEnabled(False)
+                self.btn_file1.setEnabled(False)
                 self.txt_arg1.setPlaceholderText("不要")
 
             # 2. 引数2のアクティブ制御
             if max_args_needed >= 2:
                 self.txt_arg2.setEnabled(True)
+                self.btn_file2.setEnabled(True)
                 self.txt_arg2.setPlaceholderText("引数2を入力 (単一値のみ)")
             else:
                 self.txt_arg2.clear()
                 self.txt_arg2.setEnabled(False)
+                self.btn_file2.setEnabled(False)
                 self.txt_arg2.setPlaceholderText("不要")
 
             # 3. 引数3のアクティブ制御
             if max_args_needed >= 3:
                 self.txt_arg3.setEnabled(True)
+                self.btn_file3.setEnabled(True)
                 self.txt_arg3.setPlaceholderText("引数3を入力 (単一値のみ)")
             else:
                 self.txt_arg3.clear()
                 self.txt_arg3.setEnabled(False)
+                self.btn_file3.setEnabled(False)
                 self.txt_arg3.setPlaceholderText("不要")
 
             recipe_data = json.loads(recipe_raw_str)
