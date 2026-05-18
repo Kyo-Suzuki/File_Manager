@@ -189,7 +189,20 @@ class TripleStagePatchManager(QMainWindow):
         
         recipe_nav_layout.addLayout(lists_layout)
         
-        left_column.addWidget(recipe_nav_group)
+        left_column.addWidget(recipe_nav_group, 5)
+        
+        # レシピ説明グループ (QGroupBoxを用いて美しい青タイトルと角丸枠へ統合)
+        desc_group = QGroupBox("レシピ説明")
+        desc_layout = QVBoxLayout(desc_group)
+        desc_layout.setContentsMargins(12, 16, 12, 12)
+        
+        self.txt_desc = QPlainTextEdit()
+        self.txt_desc.setReadOnly(True)
+        self.txt_desc.setStyleSheet("QPlainTextEdit { border: none; background-color: #ffffff; }")
+        self.txt_desc.setPlaceholderText("レシピを選択すると、ここに説明と予定ステップが表示されます。")
+        desc_layout.addWidget(self.txt_desc)
+        
+        left_column.addWidget(desc_group, 2)
         main_layout.addLayout(left_column, 4)
 
         # 右カラム: 操作と実行
@@ -420,6 +433,7 @@ class TripleStagePatchManager(QMainWindow):
         selected_recipes = self.lst_recipes.selectedItems()
         if not selected_recipes:
             self.txt_target.clear()
+            self.txt_desc.clear() # レシピ説明欄も美しくクリア
             for txt_arg in [self.txt_arg1, self.txt_arg2, self.txt_arg3]:
                 txt_arg.clear()
                 txt_arg.setEnabled(False)
@@ -495,43 +509,61 @@ class TripleStagePatchManager(QMainWindow):
             self.txt_target.clear()
 
     def print_recipe_summary(self, recipe_data):
-        """レシピの処理手順を詳細なログ風フォーマットでターミナルに出力する"""
+        """レシピの処理手順と概要を『レシピ説明欄』に流し込み、ターミナルにも出力する"""
+        summary_lines = []
+        
+        # 1. 新規 "description" セクションの抽出と追加
+        desc = recipe_data.get("description")
+        if desc:
+            summary_lines.append("【レシピ概要】")
+            summary_lines.append(str(desc))
+            summary_lines.append("-" * 50)
+            
+        summary_lines.append("【予定されている処理ステップ】")
         steps = recipe_data.get("steps", [])
         if not steps:
-            print("[情報] 処理手順はありません。")
-            return
-            
-        for step in steps:
-            action = step.get("action")
-            if action == "copy_directory":
-                src = step.get("source") or step.get("source_relative", "")
-                dst = step.get("destination_relative", "")
-                print(f"[フォルダ同期] {src} -> {dst}")
-            elif action == "copy_file":
-                src = step.get("source") or step.get("source_relative", "")
-                dst = step.get("destination_relative", "")
-                print(f"[ファイルコピー] {src} -> {dst}")
-            elif action == "delete":
-                target = step.get("target_relative", "")
-                print(f"[削除] {target}")
-            elif action == "rename":
-                src = step.get("source_relative", "")
-                dst = step.get("destination_relative", "")
-                print(f"[名前変更] {src} -> {dst}")
-            elif action == "text_replace":
-                target = step.get("target_file", "")
-                replacements = step.get("replacements", [])
-                for find_str, replace_str in replacements:
-                    # 改行文字は可視化（\\n）してログの1行に美しく収める
-                    find_disp = find_str.replace("\n", "\\n")
-                    replace_disp = replace_str.replace("\n", "\\n")
-                    print(f"[文字列置換] {target}: \"{find_disp}\" -> \"{replace_disp}\"")
-            elif action == "text_append":
-                target = step.get("target_file", "")
-                text = step.get("text", "").replace("\n", "\\n")
-                print(f"[テキスト追記] {target}: \"{text}\"")
-            else:
-                print(f"[不明処理] {action}")
+            summary_lines.append("・ 処理ステップは定義されていません。")
+        else:
+            for i, step in enumerate(steps, 1):
+                action = step.get("action")
+                if action == "copy_directory":
+                    src = step.get("source") or step.get("source_relative", "")
+                    dst = step.get("destination_relative", "")
+                    summary_lines.append(f" {i}. [フォルダ同期] {src} ➔ {dst}")
+                elif action == "copy_file":
+                    src = step.get("source") or step.get("source_relative", "")
+                    dst = step.get("destination_relative", "")
+                    summary_lines.append(f" {i}. [ファイルコピー] {src} ➔ {dst}")
+                elif action == "delete":
+                    target = step.get("target_relative", "")
+                    summary_lines.append(f" {i}. [削除] {target}")
+                elif action == "rename":
+                    src = step.get("source_relative", "")
+                    dst = step.get("destination_relative", "")
+                    summary_lines.append(f" {i}. [名前変更] {src} ➔ {dst}")
+                elif action == "text_replace":
+                    target = step.get("target_file", "")
+                    summary_lines.append(f" {i}. [文字列置換] {target}")
+                    replacements = step.get("replacements", [])
+                    for find_str, replace_str in replacements:
+                        find_disp = find_str.replace("\n", "\\n")
+                        replace_disp = replace_str.replace("\n", "\\n")
+                        summary_lines.append(f"     └ \"{find_disp}\" ➔ \"{replace_disp}\"")
+                elif action == "text_append":
+                    target = step.get("target_file", "")
+                    text = step.get("text", "").replace("\n", "\\n")
+                    summary_lines.append(f" {i}. [テキスト追記] {target}: \"{text}\"")
+                else:
+                    summary_lines.append(f" {i}. [不明処理] {action}")
+
+        # レシピ説明欄に美しくセット
+        desc_text = "\n".join(summary_lines)
+        self.txt_desc.setPlainText(desc_text)
+        
+        # デバッグやコンソール作業用にターミナル出力も継続
+        print("\n=== レシピ説明概要 ===")
+        print(desc_text)
+        print("======================\n")
 
     def reload_history_list(self):
         """現在のターゲットフォルダにあるメタデータから、選択中レシピの履歴を表示する"""
