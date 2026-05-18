@@ -800,6 +800,10 @@ class TripleStagePatchManager(QMainWindow):
                     failures.append((concrete_val1 or "個別適用", str(e_inner)))
 
             # 全ループ終了後の処理
+            # 適用成功・終了時に、入力されていた引数テキストを自動で全クリア
+            for txt_arg in [self.txt_arg1, self.txt_arg2, self.txt_arg3]:
+                txt_arg.clear()
+
             self.reload_history_list()
             QApplication.processEvents()
 
