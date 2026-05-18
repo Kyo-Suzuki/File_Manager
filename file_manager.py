@@ -550,7 +550,7 @@ class TripleStagePatchManager(QMainWindow):
         if desc:
             summary_lines.append("【レシピ概要】")
             summary_lines.append(str(desc))
-            summary_lines.append("-" * 50)
+            summary_lines.append("")  # 空行で区切る
             
         summary_lines.append("【予定されている処理ステップ】")
         steps = recipe_data.get("steps", [])
@@ -589,14 +589,9 @@ class TripleStagePatchManager(QMainWindow):
                 else:
                     summary_lines.append(f" {i}. [不明処理] {action}")
 
-        # レシピ説明欄に美しくセット
+        # レシピ説明欄に流し込む
         desc_text = "\n".join(summary_lines)
         self.txt_desc.setPlainText(desc_text)
-        
-        # デバッグやコンソール作業用にターミナル出力も継続
-        print("\n=== レシピ説明概要 ===")
-        print(desc_text)
-        print("======================\n")
 
     def toggle_description(self):
         """レシピ説明欄の表示・非表示を動的に切り替える（アコーディオン挙動）"""
