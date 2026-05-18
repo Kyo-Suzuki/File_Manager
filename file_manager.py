@@ -21,8 +21,12 @@ class TripleStagePatchManager(QMainWindow):
         # メタデータファイル名定義
         self.META_FILE_NAME = ".patch_meta.json"
         
+        # 設定ファイルのパス (スクリプトと同じフォルダに保存)
+        self.SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json")
+        
         self.apply_styles()
         self.init_ui()
+        self.load_settings()  # 前回の設定を復元
         self.log("システムが起動しました。")
 
     def apply_styles(self):
@@ -417,11 +421,36 @@ class TripleStagePatchManager(QMainWindow):
 
         main_layout.addLayout(right_column, 3)
 
+    # ---- 設定の保存・読み込み ----
+    def load_settings(self):
+        """settings.jsonからレシピフォルダパスを読み込み、UIに反映する"""
+        if os.path.exists(self.SETTINGS_FILE):
+            try:
+                with open(self.SETTINGS_FILE, "r", encoding="utf-8") as f:
+                    settings = json.load(f)
+                recipe_dir = settings.get("recipe_dir", "")
+                if recipe_dir and os.path.exists(recipe_dir):
+                    self.txt_recipe_dir.setText(recipe_dir)
+                    self.reload_recipes_list()
+                    self.log(f"前回のレシピフォルダを復元: {recipe_dir}")
+            except Exception as e:
+                self.log(f"設定読み込みエラー: {str(e)}")
+
+    def save_settings(self):
+        """現在のレシピフォルダパスをsettings.jsonに保存する"""
+        try:
+            settings = {"recipe_dir": self.txt_recipe_dir.text()}
+            with open(self.SETTINGS_FILE, "w", encoding="utf-8") as f:
+                json.dump(settings, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            self.log(f"設定保存エラー: {str(e)}")
+
     # ---- 共通ロジック：ファイルブラウザ ----
     def browse_recipe_dir(self):
         dir_path = QFileDialog.getExistingDirectory(self, "レシピ保存先フォルダ選択")
         if dir_path:
             self.txt_recipe_dir.setText(os.path.normpath(dir_path))
+            self.save_settings()  # フォルダ選択時に自動保存
             self.reload_recipes_list()
 
     def browse_arg1_files(self):
