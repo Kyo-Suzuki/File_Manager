@@ -189,20 +189,53 @@ class TripleStagePatchManager(QMainWindow):
         
         recipe_nav_layout.addLayout(lists_layout)
         
-        left_column.addWidget(recipe_nav_group, 5)
+        left_column.addWidget(recipe_nav_group, 1)
         
-        # レシピ説明グループ (QGroupBoxを用いて美しい青タイトルと角丸枠へ統合)
-        desc_group = QGroupBox("レシピ説明")
-        desc_layout = QVBoxLayout(desc_group)
-        desc_layout.setContentsMargins(12, 16, 12, 12)
-        
+        # レシピ説明アコーディオンセクション (クリックで動的に開閉可能)
+        self.desc_container = QWidget()
+        desc_container_layout = QVBoxLayout(self.desc_container)
+        desc_container_layout.setContentsMargins(0, 5, 0, 0)
+        desc_container_layout.setSpacing(5)
+
+        self.btn_toggle_desc = QPushButton("▶ レシピ説明を表示")
+        self.btn_toggle_desc.setFixedHeight(32)
+        self.btn_toggle_desc.setStyleSheet("""
+            QPushButton {
+                background-color: #e7f1ff;
+                border: 1px solid #ced4da;
+                border-radius: 6px;
+                text-align: left;
+                padding: 0px 12px; /* 上下パディングをゼロにして固定高32px内の文字潰れを徹底解消 */
+                font-weight: bold;
+                color: #0056b3;
+            }
+            QPushButton:hover {
+                background-color: #d0e3ff;
+                border-color: #a3c7ff;
+            }
+        """)
+        self.btn_toggle_desc.clicked.connect(self.toggle_description)
+
         self.txt_desc = QPlainTextEdit()
         self.txt_desc.setReadOnly(True)
-        self.txt_desc.setStyleSheet("QPlainTextEdit { border: none; background-color: #ffffff; }")
+        self.txt_desc.setStyleSheet("""
+            QPlainTextEdit {
+                border: 1px solid #dee2e6;
+                border-radius: 6px;
+                background-color: #ffffff;
+                padding: 6px;
+                font-size: 13px;
+                color: #495057;
+            }
+        """)
+        self.txt_desc.setFixedHeight(180) # 高さを完全に固定してアコーディオン展開時の高さを保証
         self.txt_desc.setPlaceholderText("レシピを選択すると、ここに説明と予定ステップが表示されます。")
-        desc_layout.addWidget(self.txt_desc)
+        self.txt_desc.setVisible(False) # 初期状態では非表示
+
+        desc_container_layout.addWidget(self.btn_toggle_desc)
+        desc_container_layout.addWidget(self.txt_desc)
         
-        left_column.addWidget(desc_group, 2)
+        left_column.addWidget(self.desc_container, 0)
         main_layout.addLayout(left_column, 4)
 
         # 右カラム: 操作と実行
@@ -564,6 +597,15 @@ class TripleStagePatchManager(QMainWindow):
         print("\n=== レシピ説明概要 ===")
         print(desc_text)
         print("======================\n")
+
+    def toggle_description(self):
+        """レシピ説明欄の表示・非表示を動的に切り替える（アコーディオン挙動）"""
+        if self.txt_desc.isVisible():
+            self.txt_desc.setVisible(False)
+            self.btn_toggle_desc.setText("▶ レシピ説明を表示")
+        else:
+            self.txt_desc.setVisible(True)
+            self.btn_toggle_desc.setText("▼ レシピ説明を折りたたむ")
 
     def reload_history_list(self):
         """現在のターゲットフォルダにあるメタデータから、選択中レシピの履歴を表示する"""
