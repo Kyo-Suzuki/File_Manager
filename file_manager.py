@@ -152,6 +152,22 @@ class TripleStagePatchManager(QMainWindow):
         recipe_vbox = QVBoxLayout()
         recipe_vbox.addWidget(QLabel("レシピ一覧:"))
         self.lst_recipes = QListWidget()
+        self.lst_recipes.setStyleSheet("""
+            QListWidget::item {
+                padding: 4px 8px;
+                font-weight: bold;
+            }
+            QListWidget::item:selected {
+                background-color: #e7f1ff;
+                color: #0056b3;
+                border-left: 4px solid #007bff;
+                border-radius: 4px;
+            }
+            QListWidget::item:hover {
+                background-color: #f8f9fa;
+                border-radius: 4px;
+            }
+        """)
         self.lst_recipes.itemSelectionChanged.connect(self.on_recipe_selected)
         recipe_vbox.addWidget(self.lst_recipes)
         lists_layout.addLayout(recipe_vbox, 1)
