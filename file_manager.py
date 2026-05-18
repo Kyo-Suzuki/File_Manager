@@ -6,7 +6,7 @@ import re
 from datetime import datetime
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, 
-                             QFileDialog, QPlainTextEdit, 
+                             QFileDialog, QTextEdit, QPlainTextEdit,
                              QGroupBox, QListWidget, QListWidgetItem)
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QFont
@@ -236,10 +236,10 @@ class TripleStagePatchManager(QMainWindow):
         """)
         self.btn_toggle_desc.clicked.connect(self.toggle_description)
 
-        self.txt_desc = QPlainTextEdit()
+        self.txt_desc = QTextEdit()
         self.txt_desc.setReadOnly(True)
         self.txt_desc.setStyleSheet("""
-            QPlainTextEdit {
+            QTextEdit {
                 border: 1px solid #dee2e6;
                 border-radius: 6px;
                 background-color: #ffffff;
@@ -307,8 +307,8 @@ class TripleStagePatchManager(QMainWindow):
             }
         """
 
-        # メイン引数 [M] スロット (カンマ区切り複数選択可)
-        self.lbl_arg1 = QLabel("メイン引数 [M] (カンマ区切りで複数指定可)")
+        # メイン引数 {M} スロット (カンマ区切り複数選択可)
+        self.lbl_arg1 = QLabel("メイン引数 {M} (カンマ区切りで複数指定可)")
         self.lbl_arg1.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
         arg1_row = QHBoxLayout()
         self.txt_arg1 = QLineEdit()
@@ -328,8 +328,8 @@ class TripleStagePatchManager(QMainWindow):
         arg1_row.addWidget(self.txt_arg1)
         arg1_row.addWidget(self.btn_file1)
         
-        # サブ引数 1 [S1] スロット (単一選択)
-        self.lbl_arg2 = QLabel("サブ引数1 [S1] (個別指定のみ)")
+        # サブ引数 1 {S1} スロット (単一選択)
+        self.lbl_arg2 = QLabel("サブ引数1 {S1} (個別指定のみ)")
         self.lbl_arg2.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
         arg2_row = QHBoxLayout()
         self.txt_arg2 = QLineEdit()
@@ -349,8 +349,8 @@ class TripleStagePatchManager(QMainWindow):
         arg2_row.addWidget(self.txt_arg2)
         arg2_row.addWidget(self.btn_file2)
         
-        # サブ引数 2 [S2] スロット (単一選択)
-        self.lbl_arg3 = QLabel("サブ引数2 [S2] (個別指定のみ)")
+        # サブ引数 2 {S2} スロット (単一選択)
+        self.lbl_arg3 = QLabel("サブ引数2 {S2} (個別指定のみ)")
         self.lbl_arg3.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
         arg3_row = QHBoxLayout()
         self.txt_arg3 = QLineEdit()
@@ -531,33 +531,33 @@ class TripleStagePatchManager(QMainWindow):
             has_s1 = "{S1}" in recipe_raw_str
             has_s2 = "{S2}" in recipe_raw_str
             
-            # 1. メイン引数 [M] のアクティブ制御
+            # 1. メイン引数 {M} のアクティブ制御
             if has_m:
                 self.txt_arg1.setEnabled(True)
                 self.btn_file1.setEnabled(True)
-                self.txt_arg1.setPlaceholderText("メイン引数[M]を入力 (カンマ区切りで複数指定可)")
+                self.txt_arg1.setPlaceholderText("メイン引数{M}を入力 (カンマ区切りで複数指定可)")
             else:
                 self.txt_arg1.clear()
                 self.txt_arg1.setEnabled(False)
                 self.btn_file1.setEnabled(False)
                 self.txt_arg1.setPlaceholderText("不要")
 
-            # 2. サブ引数 1 [S1] のアクティブ制御
+            # 2. サブ引数 1 {S1} のアクティブ制御
             if has_s1:
                 self.txt_arg2.setEnabled(True)
                 self.btn_file2.setEnabled(True)
-                self.txt_arg2.setPlaceholderText("サブ引数1[S1]を入力 (単一値のみ)")
+                self.txt_arg2.setPlaceholderText("サブ引数1{S1}を入力 (単一値のみ)")
             else:
                 self.txt_arg2.clear()
                 self.txt_arg2.setEnabled(False)
                 self.btn_file2.setEnabled(False)
                 self.txt_arg2.setPlaceholderText("不要")
 
-            # 3. サブ引数 2 [S2] のアクティブ制御
+            # 3. サブ引数 2 {S2} のアクティブ制御
             if has_s2:
                 self.txt_arg3.setEnabled(True)
                 self.btn_file3.setEnabled(True)
-                self.txt_arg3.setPlaceholderText("サブ引数2[S2]を入力 (単一値のみ)")
+                self.txt_arg3.setPlaceholderText("サブ引数2{S2}を入力 (単一値のみ)")
             else:
                 self.txt_arg3.clear()
                 self.txt_arg3.setEnabled(False)
@@ -587,7 +587,15 @@ class TripleStagePatchManager(QMainWindow):
             self.txt_target.clear()
 
     def print_recipe_summary(self, recipe_data):
-        """レシピの処理手順と概要を『レシピ説明欄』に流し込み、ターミナルにも出力する"""
+        """レシピの処理手順と概要を『レシピ説明欄』に流し込む"""
+
+        def highlight_args(text):
+            """プレースホルダーをHTMLで青文字・太字に変換"""
+            text = text.replace("{M}", '<b style="color: #007bff;">{M}</b>')
+            text = text.replace("{S1}", '<b style="color: #007bff;">{S1}</b>')
+            text = text.replace("{S2}", '<b style="color: #007bff;">{S2}</b>')
+            return text
+
         summary_lines = []
         
         # 1. 新規 "description" セクションの抽出と追加
@@ -597,11 +605,11 @@ class TripleStagePatchManager(QMainWindow):
             summary_lines.append(str(desc))
             summary_lines.append("")  # 空行で区切る
         
-        # 2. ターゲットルートの表示
+        # 2. ターゲットルートの表示 (引数を強調)
         target_root = recipe_data.get("target_root", "")
         if target_root:
             summary_lines.append("【適用先】")
-            summary_lines.append(f" {target_root}")
+            summary_lines.append(f" {highlight_args(target_root)}")
             summary_lines.append("")  # 空行で区切る
             
         summary_lines.append("【予定されている処理ステップ】")
@@ -614,36 +622,36 @@ class TripleStagePatchManager(QMainWindow):
                 if action == "copy_directory":
                     src = step.get("source") or step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
-                    summary_lines.append(f" {i}. [フォルダ同期] {src} ➔ {dst}")
+                    summary_lines.append(f" {i}. [フォルダ同期] {highlight_args(src)} ➔ {highlight_args(dst)}")
                 elif action == "copy_file":
                     src = step.get("source") or step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
-                    summary_lines.append(f" {i}. [ファイルコピー] {src} ➔ {dst}")
+                    summary_lines.append(f" {i}. [ファイルコピー] {highlight_args(src)} ➔ {highlight_args(dst)}")
                 elif action == "delete":
                     target = step.get("target_relative", "")
-                    summary_lines.append(f" {i}. [削除] {target}")
+                    summary_lines.append(f" {i}. [削除] {highlight_args(target)}")
                 elif action == "rename":
                     src = step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
-                    summary_lines.append(f" {i}. [名前変更] {src} ➔ {dst}")
+                    summary_lines.append(f" {i}. [名前変更] {highlight_args(src)} ➔ {highlight_args(dst)}")
                 elif action == "text_replace":
                     target = step.get("target_file", "")
-                    summary_lines.append(f" {i}. [文字列置換] {target}")
+                    summary_lines.append(f" {i}. [文字列置換] {highlight_args(target)}")
                     replacements = step.get("replacements", [])
                     for find_str, replace_str in replacements:
                         find_disp = find_str.replace("\n", "\\n")
                         replace_disp = replace_str.replace("\n", "\\n")
-                        summary_lines.append(f"     └ \"{find_disp}\" ➔ \"{replace_disp}\"")
+                        summary_lines.append(f"     └ \"{highlight_args(find_disp)}\" ➔ \"{highlight_args(replace_disp)}\"")
                 elif action == "text_append":
                     target = step.get("target_file", "")
                     text = step.get("text", "").replace("\n", "\\n")
-                    summary_lines.append(f" {i}. [テキスト追記] {target}: \"{text}\"")
+                    summary_lines.append(f" {i}. [テキスト追記] {highlight_args(target)}: \"{text}\"")
                 else:
                     summary_lines.append(f" {i}. [不明処理] {action}")
 
-        # レシピ説明欄に流し込む
-        desc_text = "\n".join(summary_lines)
-        self.txt_desc.setPlainText(desc_text)
+        # レシピ説明欄にHTMLとして流し込む
+        desc_text = "<br>".join(summary_lines)
+        self.txt_desc.setHtml(desc_text)
 
     def toggle_description(self):
         """レシピ説明欄の表示・非表示を動的に切り替える（アコーディオン挙動）"""
@@ -721,9 +729,7 @@ class TripleStagePatchManager(QMainWindow):
                     self.lst_history.addItem(item)
                     self.lst_history.setItemWidget(item, widget)
                     match_count += 1
-            
-            if match_count > 0:
-                self.log(f"履歴を {match_count} 件読み込みました。")
+            # ログ出力なし（引数入力のたびに更新されるため）
         except Exception as e:
             self.log(f"履歴読み込みエラー: {str(e)}")
 
@@ -786,13 +792,13 @@ class TripleStagePatchManager(QMainWindow):
 
             # バリデーションチェック
             if has_m and not val1_list[0]:
-                QMessageBox.warning(self, "警告", "メイン引数 [M] の入力が必要です。")
+                QMessageBox.warning(self, "警告", "メイン引数 {M} の入力が必要です。")
                 return
             if has_s1 and not val2:
-                QMessageBox.warning(self, "警告", "サブ引数 1 [S1] の入力が必要です。")
+                QMessageBox.warning(self, "警告", "サブ引数 1 {S1} の入力が必要です。")
                 return
             if has_s2 and not val3:
-                QMessageBox.warning(self, "警告", "サブ引数 2 [S2] の入力が必要です。")
+                QMessageBox.warning(self, "警告", "サブ引数 2 {S2} の入力が必要です。")
                 return
 
             self.log("----------------------------------------")
