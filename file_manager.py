@@ -944,8 +944,15 @@ class TripleStagePatchManager(QMainWindow):
             if history_id in master_meta["history"]:
                 del master_meta["history"][history_id]
             
-            with open(meta_path, "w", encoding="utf-8") as f:
-                json.dump(master_meta, f, ensure_ascii=False, indent=2)
+            # 履歴が完全にゼロになった場合は、不要になった管理メタファイルをディスクから美しく自動消去
+            if not master_meta.get("history"):
+                if os.path.exists(meta_path):
+                    os.remove(meta_path)
+                self.log(f"➔ 履歴がすべて復元されたため、管理用メタファイル {self.META_FILE_NAME} を自動消去しました。")
+            else:
+                # 履歴が残っている場合のみ上書き保存
+                with open(meta_path, "w", encoding="utf-8") as f:
+                    json.dump(master_meta, f, ensure_ascii=False, indent=2)
 
             self.log(f"➔ 履歴 {history_id} を取り消しました。")
             self.reload_history_list()
