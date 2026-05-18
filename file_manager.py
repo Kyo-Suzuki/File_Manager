@@ -551,6 +551,13 @@ class TripleStagePatchManager(QMainWindow):
             summary_lines.append("【レシピ概要】")
             summary_lines.append(str(desc))
             summary_lines.append("")  # 空行で区切る
+        
+        # 2. ターゲットルートの表示
+        target_root = recipe_data.get("target_root", "")
+        if target_root:
+            summary_lines.append("【適用先】")
+            summary_lines.append(f" {target_root}")
+            summary_lines.append("")  # 空行で区切る
             
         summary_lines.append("【予定されている処理ステップ】")
         steps = recipe_data.get("steps", [])
