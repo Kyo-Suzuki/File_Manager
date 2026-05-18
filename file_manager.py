@@ -217,8 +217,8 @@ class TripleStagePatchManager(QMainWindow):
             }
         """
 
-        # 引数 1 スロット (カンマ区切り複数選択可)
-        self.lbl_arg1 = QLabel("引数 1 (カンマ区切りで複数指定可):")
+        # メイン引数 [M1] スロット (カンマ区切り複数選択可)
+        self.lbl_arg1 = QLabel("メイン引数 [M1] (カンマ区切りで複数指定可):")
         self.lbl_arg1.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
         arg1_row = QHBoxLayout()
         self.txt_arg1 = QLineEdit()
@@ -238,8 +238,8 @@ class TripleStagePatchManager(QMainWindow):
         arg1_row.addWidget(self.txt_arg1)
         arg1_row.addWidget(self.btn_file1)
         
-        # 引数 2 スロット (単一選択)
-        self.lbl_arg2 = QLabel("引数 2 (個別指定のみ):")
+        # サブ引数 1 [S1] スロット (単一選択)
+        self.lbl_arg2 = QLabel("サブ引数1 [S1] (個別指定のみ):")
         self.lbl_arg2.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
         arg2_row = QHBoxLayout()
         self.txt_arg2 = QLineEdit()
@@ -259,8 +259,8 @@ class TripleStagePatchManager(QMainWindow):
         arg2_row.addWidget(self.txt_arg2)
         arg2_row.addWidget(self.btn_file2)
         
-        # 引数 3 スロット (単一選択)
-        self.lbl_arg3 = QLabel("引数 3 (個別指定のみ):")
+        # サブ引数 2 [S2] スロット (単一選択)
+        self.lbl_arg3 = QLabel("サブ引数2 [S2] (個別指定のみ):")
         self.lbl_arg3.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
         arg3_row = QHBoxLayout()
         self.txt_arg3 = QLineEdit()
@@ -404,40 +404,38 @@ class TripleStagePatchManager(QMainWindow):
             with open(recipe_path, "r", encoding="utf-8") as f:
                 recipe_raw_str = f.read()
             
-            # 引数のプレースホルダー（{1}, {2}, {3} および $1）から、求められている最大引数個数を自動解析
-            placeholder_indices = [int(n) for n in re.findall(r'\{(\d+)\}', recipe_raw_str)]
-            if "$1" in recipe_raw_str:
-                placeholder_indices.append(1)
+            # 新形式プレースホルダー {M1}, {S1}, {S2} のみ自動検知
+            has_m1 = "{M1}" in recipe_raw_str
+            has_s1 = "{S1}" in recipe_raw_str
+            has_s2 = "{S2}" in recipe_raw_str
             
-            max_args_needed = max(placeholder_indices) if placeholder_indices else 0
-            
-            # 1. 引数1のアクティブ制御
-            if max_args_needed >= 1:
+            # 1. メイン引数 [M1] のアクティブ制御
+            if has_m1:
                 self.txt_arg1.setEnabled(True)
                 self.btn_file1.setEnabled(True)
-                self.txt_arg1.setPlaceholderText("引数1を入力 (複数指定はカンマ区切り, 例: 8,9,10)")
+                self.txt_arg1.setPlaceholderText("メイン引数[M1]を入力 (カンマ区切りで複数指定可)")
             else:
                 self.txt_arg1.clear()
                 self.txt_arg1.setEnabled(False)
                 self.btn_file1.setEnabled(False)
                 self.txt_arg1.setPlaceholderText("不要")
 
-            # 2. 引数2のアクティブ制御
-            if max_args_needed >= 2:
+            # 2. サブ引数 1 [S1] のアクティブ制御
+            if has_s1:
                 self.txt_arg2.setEnabled(True)
                 self.btn_file2.setEnabled(True)
-                self.txt_arg2.setPlaceholderText("引数2を入力 (単一値のみ)")
+                self.txt_arg2.setPlaceholderText("サブ引数1[S1]を入力 (単一値のみ)")
             else:
                 self.txt_arg2.clear()
                 self.txt_arg2.setEnabled(False)
                 self.btn_file2.setEnabled(False)
                 self.txt_arg2.setPlaceholderText("不要")
 
-            # 3. 引数3のアクティブ制御
-            if max_args_needed >= 3:
+            # 3. サブ引数 2 [S2] のアクティブ制御
+            if has_s2:
                 self.txt_arg3.setEnabled(True)
                 self.btn_file3.setEnabled(True)
-                self.txt_arg3.setPlaceholderText("引数3を入力 (単一値のみ)")
+                self.txt_arg3.setPlaceholderText("サブ引数2[S2]を入力 (単一値のみ)")
             else:
                 self.txt_arg3.clear()
                 self.txt_arg3.setEnabled(False)
@@ -556,20 +554,25 @@ class TripleStagePatchManager(QMainWindow):
         self.txt_log.appendPlainText(f"[{timestamp}] {text}")
 
     def replace_placeholders(self, template_str, argument_data):
-        """$1 および {1}, {2}, {3} 形式のプレースホルダーを置換する (文字列およびリストに両対応)"""
+        """{M1}, {S1}, {S2} の新形式プレースホルダーのみを置換する (文字列およびリストに両対応)"""
         if isinstance(argument_data, (list, tuple)):
             args = argument_data
         else:
             args = argument_data.split() if argument_data else []
             
         result = template_str
-        if args:
-            # 後方互換性: $1 を最初の引数のエイリアスとしてサポート
-            if len(args) > 0 and args[0]:
-                result = result.replace("$1", args[0])
-            for idx, arg in enumerate(args, start=1):
-                if arg is not None:
-                    result = result.replace(f"{{{idx}}}", str(arg))
+        # 最低3つのスロットを確保してインデックス境界安全を保証
+        padded_args = list(args) + [""] * (3 - len(args))
+        
+        m1_val = str(padded_args[0]) if padded_args[0] is not None else ""
+        s1_val = str(padded_args[1]) if padded_args[1] is not None else ""
+        s2_val = str(padded_args[2]) if padded_args[2] is not None else ""
+        
+        # 新形式 {M1}, {S1}, {S2} のみの置換
+        result = result.replace("{M1}", m1_val)
+        result = result.replace("{S1}", s1_val)
+        result = result.replace("{S2}", s2_val)
+        
         return result
 
     # ---- コアロジック：パッチ実行・復元エンジン ----
@@ -585,34 +588,33 @@ class TripleStagePatchManager(QMainWindow):
             with open(recipe_path, "r", encoding="utf-8") as f:
                 recipe_raw_str = f.read()
             
-            # レシピデータを仮パースして target_root のテンプレート文字列や最大引数要求数を取得
+            # レシピデータを仮パースして target_root のテンプレート文字列やプレースホルダー有無を取得
             temp_recipe = json.loads(recipe_raw_str)
             target_root_template = temp_recipe.get("target_root", "")
             
-            placeholder_indices = [int(n) for n in re.findall(r'\{(\d+)\}', recipe_raw_str)]
-            if "$1" in recipe_raw_str:
-                placeholder_indices.append(1)
-            max_args_needed = max(placeholder_indices) if placeholder_indices else 0
+            has_m1 = "{M1}" in recipe_raw_str
+            has_s1 = "{S1}" in recipe_raw_str
+            has_s2 = "{S2}" in recipe_raw_str
             
             # 各引数の入力値取得
             val1_full = self.txt_arg1.text().strip()
             val2 = self.txt_arg2.text().strip()
             val3 = self.txt_arg3.text().strip()
             
-            # 引数1のみカンマで分割して実行リストを作成
+            # メイン引数1のみカンマで分割して実行リストを作成
             val1_list = [v.strip() for v in val1_full.split(",") if v.strip()]
             if not val1_list:
                 val1_list = [""] # 未入力の場合は空文字1件として扱う
 
             # バリデーションチェック
-            if max_args_needed >= 1 and not val1_list[0]:
-                QMessageBox.warning(self, "警告", "引数 1 の入力が必要です。")
+            if has_m1 and not val1_list[0]:
+                QMessageBox.warning(self, "警告", "メイン引数 [M1] の入力が必要です。")
                 return
-            if max_args_needed >= 2 and not val2:
-                QMessageBox.warning(self, "警告", "引数 2 の入力が必要です。")
+            if has_s1 and not val2:
+                QMessageBox.warning(self, "警告", "サブ引数 1 [S1] の入力が必要です。")
                 return
-            if max_args_needed >= 3 and not val3:
-                QMessageBox.warning(self, "警告", "引数 3 の入力が必要です。")
+            if has_s2 and not val3:
+                QMessageBox.warning(self, "警告", "サブ引数 2 [S2] の入力が必要です。")
                 return
 
             self.log("----------------------------------------")
