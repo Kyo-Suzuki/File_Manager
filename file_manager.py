@@ -217,8 +217,8 @@ class TripleStagePatchManager(QMainWindow):
             }
         """
 
-        # メイン引数 [M1] スロット (カンマ区切り複数選択可)
-        self.lbl_arg1 = QLabel("メイン引数 [M1] (カンマ区切りで複数指定可):")
+        # メイン引数 [M] スロット (カンマ区切り複数選択可)
+        self.lbl_arg1 = QLabel("メイン引数 [M] (カンマ区切りで複数指定可)")
         self.lbl_arg1.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
         arg1_row = QHBoxLayout()
         self.txt_arg1 = QLineEdit()
@@ -239,7 +239,7 @@ class TripleStagePatchManager(QMainWindow):
         arg1_row.addWidget(self.btn_file1)
         
         # サブ引数 1 [S1] スロット (単一選択)
-        self.lbl_arg2 = QLabel("サブ引数1 [S1] (個別指定のみ):")
+        self.lbl_arg2 = QLabel("サブ引数1 [S1] (個別指定のみ)")
         self.lbl_arg2.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
         arg2_row = QHBoxLayout()
         self.txt_arg2 = QLineEdit()
@@ -260,7 +260,7 @@ class TripleStagePatchManager(QMainWindow):
         arg2_row.addWidget(self.btn_file2)
         
         # サブ引数 2 [S2] スロット (単一選択)
-        self.lbl_arg3 = QLabel("サブ引数2 [S2] (個別指定のみ):")
+        self.lbl_arg3 = QLabel("サブ引数2 [S2] (個別指定のみ)")
         self.lbl_arg3.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
         arg3_row = QHBoxLayout()
         self.txt_arg3 = QLineEdit()
@@ -404,16 +404,16 @@ class TripleStagePatchManager(QMainWindow):
             with open(recipe_path, "r", encoding="utf-8") as f:
                 recipe_raw_str = f.read()
             
-            # 新形式プレースホルダー {M1}, {S1}, {S2} のみ自動検知
-            has_m1 = "{M1}" in recipe_raw_str
+            # 新形式プレースホルダー {M}, {S1}, {S2} のみ自動検知
+            has_m = "{M}" in recipe_raw_str
             has_s1 = "{S1}" in recipe_raw_str
             has_s2 = "{S2}" in recipe_raw_str
             
-            # 1. メイン引数 [M1] のアクティブ制御
-            if has_m1:
+            # 1. メイン引数 [M] のアクティブ制御
+            if has_m:
                 self.txt_arg1.setEnabled(True)
                 self.btn_file1.setEnabled(True)
-                self.txt_arg1.setPlaceholderText("メイン引数[M1]を入力 (カンマ区切りで複数指定可)")
+                self.txt_arg1.setPlaceholderText("メイン引数[M]を入力 (カンマ区切りで複数指定可)")
             else:
                 self.txt_arg1.clear()
                 self.txt_arg1.setEnabled(False)
@@ -554,7 +554,7 @@ class TripleStagePatchManager(QMainWindow):
         self.txt_log.appendPlainText(f"[{timestamp}] {text}")
 
     def replace_placeholders(self, template_str, argument_data):
-        """{M1}, {S1}, {S2} の新形式プレースホルダーのみを置換する (文字列およびリストに両対応)"""
+        """{M}, {S1}, {S2} の新形式プレースホルダーのみを置換する (文字列およびリストに両対応)"""
         if isinstance(argument_data, (list, tuple)):
             args = argument_data
         else:
@@ -568,8 +568,8 @@ class TripleStagePatchManager(QMainWindow):
         s1_val = str(padded_args[1]) if padded_args[1] is not None else ""
         s2_val = str(padded_args[2]) if padded_args[2] is not None else ""
         
-        # 新形式 {M1}, {S1}, {S2} のみの置換
-        result = result.replace("{M1}", m1_val)
+        # 新形式 {M}, {S1}, {S2} のみの置換
+        result = result.replace("{M}", m1_val)
         result = result.replace("{S1}", s1_val)
         result = result.replace("{S2}", s2_val)
         
@@ -592,7 +592,7 @@ class TripleStagePatchManager(QMainWindow):
             temp_recipe = json.loads(recipe_raw_str)
             target_root_template = temp_recipe.get("target_root", "")
             
-            has_m1 = "{M1}" in recipe_raw_str
+            has_m = "{M}" in recipe_raw_str
             has_s1 = "{S1}" in recipe_raw_str
             has_s2 = "{S2}" in recipe_raw_str
             
@@ -607,8 +607,8 @@ class TripleStagePatchManager(QMainWindow):
                 val1_list = [""] # 未入力の場合は空文字1件として扱う
 
             # バリデーションチェック
-            if has_m1 and not val1_list[0]:
-                QMessageBox.warning(self, "警告", "メイン引数 [M1] の入力が必要です。")
+            if has_m and not val1_list[0]:
+                QMessageBox.warning(self, "警告", "メイン引数 [M] の入力が必要です。")
                 return
             if has_s1 and not val2:
                 QMessageBox.warning(self, "警告", "サブ引数 1 [S1] の入力が必要です。")
