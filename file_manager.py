@@ -16,7 +16,7 @@ class TripleStagePatchManager(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("ファイルマネージャー")
-        self.resize(1000, 750)
+        self.resize(1400, 750)
         
         # メタデータファイル名定義
         self.META_FILE_NAME = ".patch_meta.json"
@@ -185,7 +185,7 @@ class TripleStagePatchManager(QMainWindow):
         """)
         self.lst_history.setSpacing(4)  # アイテム間に物理的で非常にクリアな隙間を作成
         history_vbox.addWidget(self.lst_history)
-        lists_layout.addLayout(history_vbox, 1)
+        lists_layout.addLayout(history_vbox, 2)
         
         recipe_nav_layout.addLayout(lists_layout)
         
@@ -341,11 +341,17 @@ class TripleStagePatchManager(QMainWindow):
         action_layout.addLayout(btn_row)
         right_column.addLayout(action_layout)
 
-        # ログ
-        right_column.addWidget(QLabel("実行ログ / 進捗履歴"))
+        # 実行ログ (QGroupBoxを用いて美しい青タイトルと角丸枠へ統合)
+        log_group = QGroupBox("実行ログ / 進捗履歴")
+        log_layout = QVBoxLayout(log_group)
+        log_layout.setContentsMargins(12, 16, 12, 12)
+        
         self.txt_log = QPlainTextEdit()
         self.txt_log.setReadOnly(True)
-        right_column.addWidget(self.txt_log)
+        self.txt_log.setStyleSheet("QPlainTextEdit { border: none; background-color: #ffffff; }")
+        log_layout.addWidget(self.txt_log)
+        
+        right_column.addWidget(log_group)
 
         main_layout.addLayout(right_column, 3)
 
