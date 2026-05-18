@@ -132,7 +132,7 @@ class TripleStagePatchManager(QMainWindow):
         recipe_nav_layout = QVBoxLayout(recipe_nav_group)
 
         # 保存先選択
-        recipe_dir_label = QLabel("レシピ（型紙）の保存先フォルダ:")
+        recipe_dir_label = QLabel("レシピの保存先フォルダ:")
         recipe_dir_label.setStyleSheet("color: #6c757d; font-size: 12px;")
         recipe_nav_layout.addWidget(recipe_dir_label)
         
@@ -150,7 +150,7 @@ class TripleStagePatchManager(QMainWindow):
         lists_layout = QHBoxLayout()
         
         recipe_vbox = QVBoxLayout()
-        recipe_vbox.addWidget(QLabel("型紙（レシピ）一覧:"))
+        recipe_vbox.addWidget(QLabel("レシピ一覧:"))
         self.lst_recipes = QListWidget()
         self.lst_recipes.itemSelectionChanged.connect(self.on_recipe_selected)
         recipe_vbox.addWidget(self.lst_recipes)
