@@ -16,7 +16,7 @@ class TripleStagePatchManager(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("ファイルマネージャー")
-        self.resize(1400, 750)
+        self.resize(1400, 900)
         
         # メタデータファイル名定義
         self.META_FILE_NAME = ".patch_meta.json"
@@ -161,8 +161,8 @@ class TripleStagePatchManager(QMainWindow):
         self.lst_history = QListWidget()
         self.lst_history.setStyleSheet("""
             QListWidget {
-                background-color: #f8f9fa;
-                border: 1px solid #ced4da;
+                background-color: #eef2f7; /* レシピリストと明確に区別するための美しいクールグレーブルー */
+                border: 1px solid #cbd5e1;
                 border-radius: 6px;
                 padding: 4px;
             }
@@ -179,7 +179,7 @@ class TripleStagePatchManager(QMainWindow):
                 border-left: 4px solid #007bff; /* 左端の美しい青アクセント線を復活 */
             }
             QListWidget::item:hover {
-                background-color: #f1f3f5;
+                background-color: #e2e8f0; /* スレート背景に完璧にマッチするホバー色 */
                 border-radius: 6px;
             }
         """)
@@ -569,7 +569,13 @@ class TripleStagePatchManager(QMainWindow):
                     
                     # 各アイテム専用のカスタムQWidgetコンテナを作成
                     widget = QWidget()
-                    widget.setStyleSheet("background: transparent;") # 選択行の背景透過用
+                    widget.setObjectName("HistoryItemWidget")
+                    widget.setStyleSheet("""
+                        QWidget#HistoryItemWidget {
+                            border-bottom: 1px solid #cbd5e1; /* レコード間の美しい境界線 */
+                            background: transparent;
+                        }
+                    """)
                     widget.setFixedHeight(52)  # 文字が絶対に潰れないように高さをゆったりと固定化
                     
                     layout = QVBoxLayout(widget)
