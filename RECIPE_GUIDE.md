@@ -77,9 +77,11 @@
 {
   "action": "rename",
   "source_relative": "Ats64.dll",
-  "destination_relative": "Ats64.dll.bak"
+  "destination_relative": "Ats64.dll.bak",
+  "backup": true
 }
 ```
+*   **backup**: `true`（デフォルト）の場合、変更前に変更元のファイル・フォルダおよび変更先の競合ファイルを自動退避し、復元時に安全に元の名前に戻します。
 
 ### E. 切り取り/移動 (`move`)
 ファイルまたはフォルダを別のパスへ移動（切り取り）します。

@@ -938,7 +938,31 @@ class TripleStagePatchManager(QMainWindow):
                             full_dst = os.path.join(resolved_target_root, rel_dst)
                             if not os.path.exists(full_src): raise FileNotFoundError(f"対象不在: {rel_src}")
                             
+                            # 1. 変更前のバックアップ（復元時に元の名前に戻せるようにする）
+                            bak_suffix_src = ".orig_dir" if os.path.isdir(full_src) else ".orig"
+                            bak_path_src = full_src + bak_suffix_src
+                            if not os.path.exists(bak_path_src):
+                                if os.path.isdir(full_src): shutil.copytree(full_src, bak_path_src)
+                                else: shutil.copy2(full_src, bak_path_src)
+                                master_meta["initial_backups"][rel_src] = bak_path_src
+                            
+                            # 2. 変更先が既に存在する場合のバックアップ（上書き退避）
+                            should_backup = step.get("backup", True)
+                            if should_backup and os.path.exists(full_dst):
+                                bak_suffix_dst = ".orig_dir" if os.path.isdir(full_dst) else ".orig"
+                                bak_path_dst = full_dst + bak_suffix_dst
+                                if not os.path.exists(bak_path_dst):
+                                    if os.path.isdir(full_dst): shutil.copytree(full_dst, bak_path_dst)
+                                    else: shutil.copy2(full_dst, bak_path_dst)
+                                    master_meta["initial_backups"][rel_dst] = bak_path_dst
+                            
+                            os.makedirs(os.path.dirname(full_dst), exist_ok=True)
+                            if os.path.exists(full_dst):
+                                if os.path.isdir(full_dst): shutil.rmtree(full_dst)
+                                else: os.remove(full_dst)
+                                
                             os.rename(full_src, full_dst)
+                            affected_files.append(rel_src)
                             affected_files.append(rel_dst)
                             self.log(f"  [改名] {rel_src} -> {rel_dst}")
 
