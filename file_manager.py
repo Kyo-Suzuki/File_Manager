@@ -626,24 +626,28 @@ class TripleStagePatchManager(QMainWindow):
         else:
             for i, step in enumerate(steps, 1):
                 action = step.get("action")
+                # アクション名を強調（太字 + 青色）
+                def format_action(name):
+                    return f'<b style="color: #0056b3;">[{name}]</b>'
+
                 if action == "copy_directory":
                     src = step.get("source") or step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
-                    summary_lines.append(f" {i}. [フォルダ同期] {highlight_args(src)} ➔ {highlight_args(dst)}")
+                    summary_lines.append(f" {i}. {format_action('フォルダ同期')} {highlight_args(src)} ➔ {highlight_args(dst)}")
                 elif action == "copy_file":
                     src = step.get("source") or step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
-                    summary_lines.append(f" {i}. [ファイルコピー] {highlight_args(src)} ➔ {highlight_args(dst)}")
+                    summary_lines.append(f" {i}. {format_action('ファイルコピー')} {highlight_args(src)} ➔ {highlight_args(dst)}")
                 elif action == "delete":
                     target = step.get("target_relative", "")
-                    summary_lines.append(f" {i}. [削除] {highlight_args(target)}")
+                    summary_lines.append(f" {i}. {format_action('削除')} {highlight_args(target)}")
                 elif action == "rename":
                     src = step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
-                    summary_lines.append(f" {i}. [名前変更] {highlight_args(src)} ➔ {highlight_args(dst)}")
+                    summary_lines.append(f" {i}. {format_action('名前変更')} {highlight_args(src)} ➔ {highlight_args(dst)}")
                 elif action == "text_replace":
                     target = step.get("target_file", "")
-                    summary_lines.append(f" {i}. [文字列置換] {highlight_args(target)}")
+                    summary_lines.append(f" {i}. {format_action('文字列置換')} {highlight_args(target)}")
                     replacements = step.get("replacements", [])
                     for find_str, replace_str in replacements:
                         find_disp = find_str.replace("\n", "\\n")
@@ -652,9 +656,9 @@ class TripleStagePatchManager(QMainWindow):
                 elif action == "text_append":
                     target = step.get("target_file", "")
                     text = step.get("text", "").replace("\n", "\\n")
-                    summary_lines.append(f" {i}. [テキスト追記] {highlight_args(target)}: \"{text}\"")
+                    summary_lines.append(f" {i}. {format_action('テキスト追記')} {highlight_args(target)}: \"{text}\"")
                 else:
-                    summary_lines.append(f" {i}. [不明処理] {action}")
+                    summary_lines.append(f" {i}. {format_action('不明処理')} {action}")
 
         # レシピ説明欄にHTMLとして流し込む
         desc_text = "<br>".join(summary_lines)
