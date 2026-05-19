@@ -645,6 +645,10 @@ class TripleStagePatchManager(QMainWindow):
                     src = step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
                     summary_lines.append(f" {i}. {format_action('名前変更')} {highlight_args(src)} ➔ {highlight_args(dst)}")
+                elif action == "move":
+                    src = step.get("source_relative", "")
+                    dst = step.get("destination_relative", "")
+                    summary_lines.append(f" {i}. {format_action('切り取り')} {highlight_args(src)} ➔ {highlight_args(dst)}")
                 elif action == "text_replace":
                     target = step.get("target_file", "")
                     summary_lines.append(f" {i}. {format_action('文字列置換')} {highlight_args(target)}")
@@ -937,6 +941,41 @@ class TripleStagePatchManager(QMainWindow):
                             os.rename(full_src, full_dst)
                             affected_files.append(rel_dst)
                             self.log(f"  [改名] {rel_src} -> {rel_dst}")
+
+                        elif action == "move":
+                            rel_src = step.get("source_relative")
+                            rel_dst = step.get("destination_relative")
+                            full_src = os.path.join(resolved_target_root, rel_src)
+                            full_dst = os.path.join(resolved_target_root, rel_dst)
+                            if not os.path.exists(full_src): raise FileNotFoundError(f"移動元不在: {rel_src}")
+                            
+                            # 1. 移動元のバックアップ（復元時に元の位置に戻せるようにする）
+                            bak_suffix_src = ".orig_dir" if os.path.isdir(full_src) else ".orig"
+                            bak_path_src = full_src + bak_suffix_src
+                            if not os.path.exists(bak_path_src):
+                                if os.path.isdir(full_src): shutil.copytree(full_src, bak_path_src)
+                                else: shutil.copy2(full_src, bak_path_src)
+                                master_meta["initial_backups"][rel_src] = bak_path_src
+                            
+                            # 2. 移動先が既に存在する場合のバックアップ（上書き退避）
+                            should_backup = step.get("backup", True)
+                            if should_backup and os.path.exists(full_dst):
+                                bak_suffix_dst = ".orig_dir" if os.path.isdir(full_dst) else ".orig"
+                                bak_path_dst = full_dst + bak_suffix_dst
+                                if not os.path.exists(bak_path_dst):
+                                    if os.path.isdir(full_dst): shutil.copytree(full_dst, bak_path_dst)
+                                    else: shutil.copy2(full_dst, bak_path_dst)
+                                    master_meta["initial_backups"][rel_dst] = bak_path_dst
+                            
+                            os.makedirs(os.path.dirname(full_dst), exist_ok=True)
+                            if os.path.exists(full_dst):
+                                if os.path.isdir(full_dst): shutil.rmtree(full_dst)
+                                else: os.remove(full_dst)
+                                
+                            shutil.move(full_src, full_dst)
+                            affected_files.append(rel_src)
+                            affected_files.append(rel_dst)
+                            self.log(f"  [移動] {rel_src} ➔ {rel_dst} 完了")
 
                         elif action == "text_replace":
                             rel_target = step.get("target_file")
