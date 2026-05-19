@@ -504,6 +504,16 @@ class TripleStagePatchManager(QMainWindow):
         if selected_items:
             recipe_file = selected_items[0].text()
             self.log(f"選択中のレシピ: {recipe_file}")
+            
+            # レシピ選択時のみ、説明欄を更新する
+            recipe_path = selected_items[0].data(Qt.UserRole)
+            try:
+                with open(recipe_path, "r", encoding="utf-8") as f:
+                    recipe_data = json.load(f)
+                self.print_recipe_summary(recipe_data)
+            except Exception as e:
+                self.log(f"レシピ読み込みエラー: {str(e)}")
+
             self.resolve_target_path()
 
     def resolve_target_path(self):
@@ -566,9 +576,6 @@ class TripleStagePatchManager(QMainWindow):
 
             recipe_data = json.loads(recipe_raw_str)
             target_template = recipe_data.get("target_root", "")
-            
-            # 日本語で分かりやすい処理概要をターミナルに試験出力
-            self.print_recipe_summary(recipe_data)
             
             # プレビュー表示用: 引数1がカンマ区切りの場合は「最初の1つ目」を抜き取ってパスプレビューを解決
             val1_full = self.txt_arg1.text().strip()
