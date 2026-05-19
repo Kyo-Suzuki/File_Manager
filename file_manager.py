@@ -608,18 +608,18 @@ class TripleStagePatchManager(QMainWindow):
         # 1. 新規 "description" セクションの抽出と追加
         desc = recipe_data.get("description")
         if desc:
-            summary_lines.append("【レシピ概要】")
+            summary_lines.append("<b>【レシピ概要】</b>")
             summary_lines.append(str(desc))
             summary_lines.append("")  # 空行で区切る
         
         # 2. ターゲットルートの表示 (引数を強調)
         target_root = recipe_data.get("target_root", "")
         if target_root:
-            summary_lines.append("【適用先】")
+            summary_lines.append("<b>【適用先】</b>")
             summary_lines.append(f" {highlight_args(target_root)}")
             summary_lines.append("")  # 空行で区切る
             
-        summary_lines.append("【予定されている処理ステップ】")
+        summary_lines.append("<b>【予定されている処理ステップ】</b>")
         steps = recipe_data.get("steps", [])
         if not steps:
             summary_lines.append("・ 処理ステップは定義されていません。")
