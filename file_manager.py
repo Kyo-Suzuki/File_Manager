@@ -778,7 +778,25 @@ class TripleStagePatchManager(QMainWindow):
                 if entry.get("recipe_name") == recipe_name:
                     arg_text = entry.get('argument', '引数なし')
                     
-                    # 各アイテム専用のカスタムQWidgetコンテナを作成
+                    # 長いパスが含まれる場合はファイル名のみに簡略化する
+                    display_arg = '引数なし'
+                    if arg_text and arg_text != '引数なし':
+                        parts = arg_text.split(',')
+                        display_parts = []
+                        for part in parts:
+                            part = part.strip()
+                            if part:
+                                base = os.path.basename(part)
+                                if not base: # 末尾がスラッシュの場合の対策
+                                    base = os.path.basename(os.path.dirname(part))
+                                display_parts.append(base if base else part)
+                            else:
+                                display_parts.append(part)
+                        display_arg = ", ".join(display_parts)
+                    else:
+                        display_arg = arg_text
+                    
+                    # 各アイテム専用 of カスタムQWidgetコンテナを作成
                     widget = QWidget()
                     widget.setObjectName("HistoryItemWidget")
                     widget.setStyleSheet("""
@@ -794,7 +812,7 @@ class TripleStagePatchManager(QMainWindow):
                     layout.setSpacing(3)
                     
                     # 1行目: メイン引数のみをダイレクトに大きめ・太字で表示
-                    lbl_top = QLabel(arg_text)
+                    lbl_top = QLabel(display_arg)
                     lbl_top.setStyleSheet("font-size: 13px; font-weight: bold; color: #212529; background: transparent;")
                     
                     # 2行目: パッチIDを小さめ・薄め（グレー）で表示（記号なしの生ID）
@@ -902,8 +920,18 @@ class TripleStagePatchManager(QMainWindow):
                     failures.append((concrete_val1 or "単一適用", "ターゲットフォルダのパス解決失敗"))
                     continue
 
+                # JSONエスケープ処理を施した引数リストを作成（JSONデコードエラー対策）
+                json_safe_args = []
+                for val in current_args:
+                    if val is not None:
+                        # json.dumpsでエスケープし、前後のダブルクォーテーションをカットする
+                        safe_val = json.dumps(val, ensure_ascii=False)[1:-1]
+                        json_safe_args.append(safe_val)
+                    else:
+                        json_safe_args.append("")
+
                 # レシピ文字列自体の置換解決とJSONロード
-                concrete_recipe_str = self.replace_placeholders(recipe_raw_str, current_args)
+                concrete_recipe_str = self.replace_placeholders(recipe_raw_str, json_safe_args)
                 recipe = json.loads(concrete_recipe_str)
                 encoding = recipe.get("encoding", "shift_jis")
 
