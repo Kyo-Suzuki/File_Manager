@@ -446,6 +446,70 @@ class TripleStagePatchManager(QMainWindow):
             self.log(f"設定保存エラー: {str(e)}")
 
     # ---- 共通ロジック：ファイルブラウザ ----
+    def get_desktop_path(self):
+        """安全にデスクトップフォルダのパスを取得する"""
+        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+        if not os.path.exists(desktop):
+            desktop = os.path.join(os.path.expanduser("~"), "OneDrive", "Desktop")
+        if not os.path.exists(desktop):
+            desktop = os.path.expanduser("~")
+        return os.path.normpath(desktop)
+
+    def get_resolve_start_dir(self, target_arg_index):
+        """現在の選択中レシピの target_root に基づいて、初期表示する実在フォルダを特定する。
+        実在しない場合はデスクトップパスを返す。
+        """
+        fallback_dir = self.get_desktop_path()
+        
+        selected_recipes = self.lst_recipes.selectedItems()
+        if not selected_recipes:
+            return fallback_dir
+            
+        recipe_path = selected_recipes[0].data(Qt.UserRole)
+        try:
+            with open(recipe_path, "r", encoding="utf-8") as f:
+                recipe_data = json.load(f)
+            target_template = recipe_data.get("target_root", "")
+            if not target_template:
+                return fallback_dir
+                
+            # 各引数の入力値取得。現在参照ボタンを押した引数は空文字列としてプレビュー
+            val1 = self.txt_arg1.text().strip() if target_arg_index != 1 else ""
+            val2 = self.txt_arg2.text().strip() if target_arg_index != 2 else ""
+            val3 = self.txt_arg3.text().strip() if target_arg_index != 3 else ""
+            
+            # 引数1がカンマ区切りの場合は最初の1つ目をプレビューに使う
+            val1_list = [v.strip() for v in val1.split(",") if v.strip()]
+            preview_val1 = val1_list[0] if val1_list else ""
+            
+            resolved = self.replace_placeholders(target_template, [preview_val1, val2, val3])
+            if not resolved:
+                return fallback_dir
+                
+            normalized = os.path.normpath(resolved)
+            
+            # ガード：空、カレント、プレースホルダーが残っている場合は即フォールバック
+            if normalized in ("", ".", "None") or any(p in normalized for p in ['{M}', '{S1}', '{S2}']):
+                return fallback_dir
+                
+            # 実在するフォルダならそれを返す
+            if os.path.exists(normalized) and os.path.isdir(normalized):
+                return normalized
+                
+            # 1階層ずつ遡って実在するフォルダを探す
+            parts = normalized.split(os.sep)
+            while parts:
+                current_path = os.sep.join(parts)
+                if current_path and current_path not in ("", ".", "None") and not any(p in current_path for p in ['{M}', '{S1}', '{S2}']):
+                    if os.path.exists(current_path) and os.path.isdir(current_path):
+                        return current_path
+                parts.pop()
+                
+            return fallback_dir
+        except Exception as e:
+            self.log(f"初期フォルダ解決エラー: {str(e)}")
+            return fallback_dir
+
     def browse_recipe_dir(self):
         dir_path = QFileDialog.getExistingDirectory(self, "レシピ保存先フォルダ選択")
         if dir_path:
@@ -455,20 +519,23 @@ class TripleStagePatchManager(QMainWindow):
 
     def browse_arg1_files(self):
         """引数1用のファイルを複数選択し、カンマ区切りで入力欄にフィルする"""
-        files, _ = QFileDialog.getOpenFileNames(self, "引数 1 用のファイル選択（複数選択可）")
+        start_dir = self.get_resolve_start_dir(1)
+        files, _ = QFileDialog.getOpenFileNames(self, "引数 1 用のファイル選択（複数選択可）", start_dir)
         if files:
             normalized_paths = [os.path.normpath(f) for f in files]
             self.txt_arg1.setText(",".join(normalized_paths))
 
     def browse_arg2_file(self):
         """引数2用のファイルを単一選択し、入力欄にフィルする"""
-        file_path, _ = QFileDialog.getOpenFileName(self, "引数 2 用のファイル選択")
+        start_dir = self.get_resolve_start_dir(2)
+        file_path, _ = QFileDialog.getOpenFileName(self, "引数 2 用のファイル選択", start_dir)
         if file_path:
             self.txt_arg2.setText(os.path.normpath(file_path))
 
     def browse_arg3_file(self):
         """引数3用のファイルを単一選択し、入力欄にフィルする"""
-        file_path, _ = QFileDialog.getOpenFileName(self, "引数 3 用のファイル選択")
+        start_dir = self.get_resolve_start_dir(3)
+        file_path, _ = QFileDialog.getOpenFileName(self, "引数 3 用のファイル選択", start_dir)
         if file_path:
             self.txt_arg3.setText(os.path.normpath(file_path))
 
