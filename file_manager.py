@@ -761,7 +761,8 @@ class TripleStagePatchManager(QMainWindow):
             with open(recipe_path, "r", encoding="utf-8") as f:
                 recipe_data = json.load(f)
                 recipe_name = recipe_data.get("recipe_name")
-        except:
+        except Exception as e:
+            self.log(f"レシピ読み込み失敗 ({os.path.basename(recipe_path)}): {str(e)}")
             return
 
         meta_path = os.path.join(target_root, self.META_FILE_NAME)
@@ -776,7 +777,8 @@ class TripleStagePatchManager(QMainWindow):
             match_count = 0
             for h_id, entry in sorted(history.items(), reverse=True):
                 if entry.get("recipe_name") == recipe_name:
-                    arg_text = entry.get('argument', '引数なし')
+                    arg_val = entry.get('argument')
+                    arg_text = str(arg_val) if arg_val is not None else '引数なし'
                     
                     # 長いパスが含まれる場合はファイル名のみに簡略化する
                     display_arg = '引数なし'
@@ -812,11 +814,11 @@ class TripleStagePatchManager(QMainWindow):
                     layout.setSpacing(3)
                     
                     # 1行目: メイン引数のみをダイレクトに大きめ・太字で表示
-                    lbl_top = QLabel(display_arg)
+                    lbl_top = QLabel(str(display_arg))
                     lbl_top.setStyleSheet("font-size: 13px; font-weight: bold; color: #212529; background: transparent;")
                     
                     # 2行目: パッチIDを小さめ・薄め（グレー）で表示（記号なしの生ID）
-                    lbl_bottom = QLabel(h_id)
+                    lbl_bottom = QLabel(str(h_id))
                     lbl_bottom.setStyleSheet("font-size: 10px; color: #868e96; background: transparent; padding-left: 2px;")
                     
                     layout.addWidget(lbl_top)
@@ -831,7 +833,7 @@ class TripleStagePatchManager(QMainWindow):
                     match_count += 1
             # ログ出力なし（引数入力のたびに更新されるため）
         except Exception as e:
-            self.log(f"履歴読み込みエラー: {str(e)}")
+            self.log(f"履歴読み込みエラー ({os.path.basename(meta_path)}): {str(e)}")
 
     def log(self, text):
         timestamp = datetime.now().strftime("%H:%M:%S")
@@ -1158,9 +1160,9 @@ class TripleStagePatchManager(QMainWindow):
                     failures.append((concrete_val1 or "個別適用", str(e_inner)))
 
             # 全ループ終了後の処理
-            # 適用成功・終了時に、入力されていた引数テキストを自動で全クリア
-            for txt_arg in [self.txt_arg1, self.txt_arg2, self.txt_arg3]:
-                txt_arg.clear()
+            # (自動クリアすると履歴一覧が消えてしまうため、クリア処理は行いません)
+            # for txt_arg in [self.txt_arg1, self.txt_arg2, self.txt_arg3]:
+            #     txt_arg.clear()
 
             self.reload_history_list()
             QApplication.processEvents()
