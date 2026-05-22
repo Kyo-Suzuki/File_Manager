@@ -1,7 +1,9 @@
+# 自動生成されたディレクトリ
+/build/
+/dist/
+__pycache__/
+
+# その他の除外ファイル
 /test
 /Recipe
-/build
-/dist
-__pycache__
-
 settings.json
