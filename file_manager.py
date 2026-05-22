@@ -373,8 +373,9 @@ class TripleStagePatchManager(QMainWindow):
             text = text.replace("{S2}", '<b style="color: #007bff;">{S2}</b>')
             return text
 
-        def format_action(name):
-            return f'<b style="color: #0056b3;">[{name}]</b>'
+        def format_action(i, name, backup=True):
+            suffix = "" if backup else " <font color='red'>※復元不能</font>"
+            return f'<b style="color: #FF8C00;">{i}. [{name}]</b>{suffix}'
 
         summary_lines = []
 
@@ -397,29 +398,30 @@ class TripleStagePatchManager(QMainWindow):
         else:
             for i, step in enumerate(steps, 1):
                 action = step.get("action")
+                backup = step.get("backup", True)
 
                 if action == "copy_directory":
                     src = step.get("source") or step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
-                    summary_lines.append(f" {i}. {format_action('フォルダ同期')} {highlight_args(src)} ➔ {highlight_args(dst)}")
+                    summary_lines.append(f" {format_action(i, 'フォルダ同期', backup)} {highlight_args(src)} ➔ {highlight_args(dst)}")
                 elif action == "copy_file":
                     src = step.get("source") or step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
-                    summary_lines.append(f" {i}. {format_action('ファイルコピー')} {highlight_args(src)} ➔ {highlight_args(dst)}")
+                    summary_lines.append(f" {format_action(i, 'ファイルコピー', backup)} {highlight_args(src)} ➔ {highlight_args(dst)}")
                 elif action == "delete":
                     target = step.get("target_relative", "")
-                    summary_lines.append(f" {i}. {format_action('削除')} {highlight_args(target)}")
+                    summary_lines.append(f" {format_action(i, '削除', backup)} {highlight_args(target)}")
                 elif action == "rename":
                     src = step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
-                    summary_lines.append(f" {i}. {format_action('名前変更')} {highlight_args(src)} ➔ {highlight_args(dst)}")
+                    summary_lines.append(f" {format_action(i, '名前変更', backup)} {highlight_args(src)} ➔ {highlight_args(dst)}")
                 elif action == "move":
                     src = step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
-                    summary_lines.append(f" {i}. {format_action('切り取り')} {highlight_args(src)} ➔ {highlight_args(dst)}")
+                    summary_lines.append(f" {format_action(i, '切り取り', backup)} {highlight_args(src)} ➔ {highlight_args(dst)}")
                 elif action == "text_replace":
                     target = step.get("target_file", "")
-                    summary_lines.append(f" {i}. {format_action('文字列置換')} {highlight_args(target)}")
+                    summary_lines.append(f" {format_action(i, '文字列置換', backup)} {highlight_args(target)}")
                     replacements = step.get("replacements", [])
                     for find_str, replace_str in replacements:
                         find_disp = str(find_str).replace("\n", "\\n")
@@ -430,9 +432,9 @@ class TripleStagePatchManager(QMainWindow):
                 elif action == "text_append":
                     target = step.get("target_file", "")
                     text = str(step.get("text", "")).replace("\n", "\\n")
-                    summary_lines.append(f' {i}. {format_action("テキスト追記")} {highlight_args(target)}: "{text}"')
+                    summary_lines.append(f' {format_action(i, "テキスト追記", backup)} {highlight_args(target)}: "{text}"')
                 else:
-                    summary_lines.append(f" {i}. {format_action('不明処理')} {highlight_args(action or '')}")
+                    summary_lines.append(f" {format_action(i, '不明処理', backup)} {highlight_args(action or '')}")
 
         self.txt_desc.setHtml("<br>".join(summary_lines))
 
@@ -678,11 +680,13 @@ class TripleStagePatchManager(QMainWindow):
                 try:
                     for step in recipe.get("steps", []):
                         act = step.get("action")
+                        backup_enabled = step.get("backup", True)
                         rel_paths = [step.get(k) for k in ["destination_relative", "target_relative", "source_relative", "target_file"] if step.get(k)]
 
-                        for rel in rel_paths:
-                            full = os.path.join(target, rel)
-                            self.ensure_backup_reference(recipe_entry, target, rel, full, history_backups, new_backup_keys)
+                        if backup_enabled:
+                            for rel in rel_paths:
+                                full = os.path.join(target, rel)
+                                self.ensure_backup_reference(recipe_entry, target, rel, full, history_backups, new_backup_keys)
 
                         dest = os.path.join(target, step.get("destination_relative", ""))
                         if act == "copy_directory":
