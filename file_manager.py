@@ -690,7 +690,10 @@ class TripleStagePatchManager(QMainWindow):
 
                         dest = os.path.join(target, step.get("destination_relative", ""))
                         if act == "copy_directory":
-                            src = step.get("source") or step.get("source_relative")
+                            src = step.get("source")
+                            if not src and step.get("source_relative"):
+                                src = os.path.join(target, step.get("source_relative"))
+                            
                             if not src or not os.path.exists(src):
                                 raise FileNotFoundError(f"ソース不在: {src}")
                             if os.path.exists(dest):
@@ -699,7 +702,10 @@ class TripleStagePatchManager(QMainWindow):
                             affected.append(step.get("destination_relative"))
                             self.log(f"  [同期] {step.get('destination_relative')} 完了")
                         elif act == "copy_file":
-                            src = step.get("source") or step.get("source_relative")
+                            src = step.get("source")
+                            if not src and step.get("source_relative"):
+                                src = os.path.join(target, step.get("source_relative"))
+
                             if not src or not os.path.exists(src):
                                 raise FileNotFoundError(f"ソース不在: {src}")
                             os.makedirs(os.path.dirname(dest), exist_ok=True)
