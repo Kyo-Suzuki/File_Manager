@@ -23,7 +23,20 @@ def app_path(relative_path):
 class TripleStagePatchManager(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("ファイルマネージャー")
+        
+        # バージョン情報の読み込み
+        self.VERSION = ""
+        try:
+            with open(app_path("version.json"), "r", encoding="utf-8") as f:
+                data = json.load(f)
+                self.VERSION = data.get("version", "")
+        except Exception:
+            pass
+
+        title = "ファイルマネージャー"
+        if self.VERSION:
+            title += f" v{self.VERSION}"
+        self.setWindowTitle(title)
         self.resize(1400, 900)
         
         # メタデータファイル名定義
