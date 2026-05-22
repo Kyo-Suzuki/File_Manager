@@ -155,7 +155,7 @@ class TripleStagePatchManager(QMainWindow):
         btn_file_style = "QPushButton { background-color: #f8f9fa; border: 1px solid #ced4da; border-radius: 4px; color: #495057; font-weight: bold; font-size: 12px; } QPushButton:hover { background-color: #e2e6ea; } QPushButton:disabled { background-color: #e9ecef; color: #adb5bd; }"
 
         for i in range(1, 4):
-            lbl = QLabel(["メイン引数 {M} (カンマ区切りで複数指定可)", "サブ引数1 {S1} (個別指定のみ)", "サブ引数2 {S2} (個別指定のみ)"][i-1])
+            lbl = QLabel(["メイン引数 {M} (重複不可・カンマ区切りで複数指定可)", "サブ引数1 {S1} (個別指定のみ)", "サブ引数2 {S2} (個別指定のみ)"][i-1])
             lbl.setStyleSheet("color: #495057; font-size: 12px; font-weight: bold;")
             row = QHBoxLayout()
             txt = QLineEdit()
@@ -614,6 +614,81 @@ class TripleStagePatchManager(QMainWindow):
                 backups[rel] = bak_path
         return backups
 
+    def find_duplicate_history_ids(self, recipe_entry, main_arg, target):
+        duplicate_ids = []
+        if not main_arg:
+            return duplicate_ids
+
+        for history_id, entry in recipe_entry.get("history", {}).items():
+            args_list = entry.get("args_list", [])
+            entry_main_arg = str(args_list[0]).strip() if args_list else ""
+            if entry_main_arg != main_arg:
+                continue
+            if os.path.normpath(str(entry.get("target_root") or "")) != target:
+                continue
+            duplicate_ids.append(history_id)
+
+        duplicate_ids.sort(reverse=True)
+        return duplicate_ids
+
+    def restore_history_entry(self, master, recipe_name, history_id, log_summary=True):
+        recipe_entry = master.get("recipes", {}).get(recipe_name)
+        if not recipe_entry:
+            return False
+
+        entry = recipe_entry.get("history", {}).get(history_id)
+        if not entry:
+            return False
+
+        target = entry.get("target_root")
+        if not target:
+            raise ValueError(f"履歴 {history_id} に target_root がありません。")
+
+        self.log("----------------------------------------")
+        self.log(f"履歴 {history_id} の部分復元を開始...")
+
+        history_backups = self.get_history_backup_map(recipe_entry, entry)
+        for rel in entry.get("affected_files", []):
+            full = os.path.join(target, rel)
+            bak_path = history_backups.get(rel)
+            if bak_path == "__NEW_FILE__":
+                if os.path.exists(full):
+                    if os.path.isdir(full):
+                        shutil.rmtree(full)
+                    else:
+                        os.remove(full)
+                self.log(f"[削除] 新規作成された {rel} を削除しました。")
+            elif bak_path and os.path.exists(bak_path) and os.path.isdir(bak_path):
+                if os.path.exists(full):
+                    if os.path.isdir(full):
+                        shutil.rmtree(full)
+                    else:
+                        os.remove(full)
+                shutil.copytree(bak_path, full)
+                shutil.rmtree(bak_path)
+                self.cleanup_missing_backup_reference(recipe_entry, target, rel)
+                self.log(f"[復旧] {rel} を元に戻し、バックアップを削除しました。")
+            elif bak_path and os.path.exists(bak_path):
+                if os.path.exists(full):
+                    if os.path.isdir(full):
+                        shutil.rmtree(full)
+                    else:
+                        os.remove(full)
+                shutil.copy2(bak_path, full)
+                os.remove(bak_path)
+                self.cleanup_missing_backup_reference(recipe_entry, target, rel)
+                self.log(f"[復旧] {rel} を元に戻し、バックアップを削除しました。")
+            else:
+                self.cleanup_missing_backup_reference(recipe_entry, target, rel)
+                self.log(f"[スキップ] {rel} (バックアップ未作成のためそのまま維持)")
+
+        recipe_entry["history"].pop(history_id, None)
+        self.prune_recipe_metadata(master, recipe_name)
+
+        if log_summary:
+            self.log(f"➔ 履歴 {history_id} を取り消しました。")
+        return True
+
     def run_patch(self):
         selected = self.lst_recipes.selectedItems()
         if not selected:
@@ -671,6 +746,19 @@ class TripleStagePatchManager(QMainWindow):
                 recipe = json.loads(self.replace_placeholders(raw, [json.dumps(a, ensure_ascii=False)[1:-1] for a in args]))
                 encoding = recipe.get("encoding", "shift_jis")
                 self.log(f"➢ [{v1 or '個別適用'}] 適用先: {target}")
+
+                try:
+                    duplicate_history_ids = self.find_duplicate_history_ids(recipe_entry, v1, target) if has_m else []
+                    if duplicate_history_ids:
+                        self.log(f"  [再適用] Main引数 {v1} の既存履歴を {len(duplicate_history_ids)} 件復元してから適用します。")
+                        for duplicate_history_id in duplicate_history_ids:
+                            self.restore_history_entry(master, name, duplicate_history_id, log_summary=False)
+                        self.log(f"  [再適用] Main引数 {v1} の既存履歴の復元が完了しました。")
+                        recipe_entry = master.setdefault("recipes", {}).setdefault(name, {"history": {}, "initial_backups": {}})
+                except Exception as restore_error:
+                    self.log(f"❌ エラー [{v1 or '個別適用'}]: 既存履歴の復元に失敗しました: {restore_error}")
+                    failures.append((v1 or "個別適用", f"既存履歴の復元失敗: {restore_error}"))
+                    continue
 
                 base_id = f"PATCH_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
                 seq = 0
@@ -899,55 +987,12 @@ class TripleStagePatchManager(QMainWindow):
         try:
             with open(self.master_meta_file, "r", encoding="utf-8") as f:
                 master = json.load(f)
-            entry = master["recipes"][name]["history"].get(h_id)
-            if not entry: return
-            target = entry["target_root"]
-            self.log("----------------------------------------")
-            self.log(f"履歴 {h_id} の部分復元を開始...")
-
-            recipe_entry = master["recipes"][name]
-            history_backups = self.get_history_backup_map(recipe_entry, entry)
-            for rel in entry.get("affected_files", []):
-                full = os.path.join(target, rel)
-                bak_path = history_backups.get(rel)
-                if bak_path == "__NEW_FILE__":
-                    if os.path.exists(full):
-                        if os.path.isdir(full):
-                            shutil.rmtree(full)
-                        else:
-                            os.remove(full)
-                    self.log(f"[削除] 新規作成された {rel} を削除しました。")
-                elif bak_path and os.path.exists(bak_path) and os.path.isdir(bak_path):
-                    if os.path.exists(full):
-                        if os.path.isdir(full):
-                            shutil.rmtree(full)
-                        else:
-                            os.remove(full)
-                    shutil.copytree(bak_path, full)
-                    shutil.rmtree(bak_path)
-                    self.cleanup_missing_backup_reference(recipe_entry, target, rel)
-                    self.log(f"[復旧] {rel} を元に戻し、バックアップを削除しました。")
-                elif bak_path and os.path.exists(bak_path):
-                    if os.path.exists(full):
-                        if os.path.isdir(full):
-                            shutil.rmtree(full)
-                        else:
-                            os.remove(full)
-                    shutil.copy2(bak_path, full)
-                    os.remove(bak_path)
-                    self.cleanup_missing_backup_reference(recipe_entry, target, rel)
-                    self.log(f"[復旧] {rel} を元に戻し、バックアップを削除しました。")
-                else:
-                    self.cleanup_missing_backup_reference(recipe_entry, target, rel)
-                    self.log(f"[スキップ] {rel} (バックアップ未作成のためそのまま維持)")
-
-            recipe_entry["history"].pop(h_id, None)
-
-            self.prune_recipe_metadata(master, name)
+            restored = self.restore_history_entry(master, name, h_id)
+            if not restored:
+                return
             metadata_deleted = self.save_master_metadata(master)
             if metadata_deleted:
                 self.log("➔ 履歴がすべて復元されたため、管理メタデータを自動消去しました。")
-            self.log(f"➔ 履歴 {h_id} を取り消しました。")
             self.reload_history_list()
             QApplication.processEvents()
             QMessageBox.information(self, "完了", "パッチを取り消しました。")
