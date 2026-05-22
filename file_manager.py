@@ -360,15 +360,75 @@ class TripleStagePatchManager(QMainWindow):
             self.log(f"ターゲットパス解析エラー: {str(e)}")
 
     def print_recipe_summary(self, recipe_data):
-        def hl(t): return t.replace("{M}", "<b>{M}</b>").replace("{S1}", "<b>{S1}</b>").replace("{S2}", "<b>{S2}</b>")
-        lines = []
-        if recipe_data.get("description"): lines.extend(["<b>【レシピ概要】</b>", recipe_data["description"], ""])
-        if recipe_data.get("target_root"): lines.extend(["<b>【適用先】</b>", hl(recipe_data["target_root"]), ""])
-        lines.append("<b>【手順】</b>")
-        for i, step in enumerate(recipe_data.get("steps", []), 1):
-            act = step.get("action")
-            lines.append(f" {i}. <b>[{act}]</b> {hl(str(step.get('destination_relative') or step.get('target_relative') or step.get('target_file') or ''))}")
-        self.txt_desc.setHtml("<br>".join(lines))
+        def highlight_args(text):
+            text = str(text)
+            text = text.replace("{M}", '<b style="color: #007bff;">{M}</b>')
+            text = text.replace("{S1}", '<b style="color: #007bff;">{S1}</b>')
+            text = text.replace("{S2}", '<b style="color: #007bff;">{S2}</b>')
+            return text
+
+        def format_action(name):
+            return f'<b style="color: #0056b3;">[{name}]</b>'
+
+        summary_lines = []
+
+        desc = recipe_data.get("description")
+        if desc:
+            summary_lines.append("<b>【レシピ概要】</b>")
+            summary_lines.append(str(desc))
+            summary_lines.append("")
+
+        target_root = recipe_data.get("target_root", "")
+        if target_root:
+            summary_lines.append("<b>【適用先】</b>")
+            summary_lines.append(f" {highlight_args(target_root)}")
+            summary_lines.append("")
+
+        summary_lines.append("<b>【予定されている処理ステップ】</b>")
+        steps = recipe_data.get("steps", [])
+        if not steps:
+            summary_lines.append("・ 処理ステップは定義されていません。")
+        else:
+            for i, step in enumerate(steps, 1):
+                action = step.get("action")
+
+                if action == "copy_directory":
+                    src = step.get("source") or step.get("source_relative", "")
+                    dst = step.get("destination_relative", "")
+                    summary_lines.append(f" {i}. {format_action('フォルダ同期')} {highlight_args(src)} ➔ {highlight_args(dst)}")
+                elif action == "copy_file":
+                    src = step.get("source") or step.get("source_relative", "")
+                    dst = step.get("destination_relative", "")
+                    summary_lines.append(f" {i}. {format_action('ファイルコピー')} {highlight_args(src)} ➔ {highlight_args(dst)}")
+                elif action == "delete":
+                    target = step.get("target_relative", "")
+                    summary_lines.append(f" {i}. {format_action('削除')} {highlight_args(target)}")
+                elif action == "rename":
+                    src = step.get("source_relative", "")
+                    dst = step.get("destination_relative", "")
+                    summary_lines.append(f" {i}. {format_action('名前変更')} {highlight_args(src)} ➔ {highlight_args(dst)}")
+                elif action == "move":
+                    src = step.get("source_relative", "")
+                    dst = step.get("destination_relative", "")
+                    summary_lines.append(f" {i}. {format_action('切り取り')} {highlight_args(src)} ➔ {highlight_args(dst)}")
+                elif action == "text_replace":
+                    target = step.get("target_file", "")
+                    summary_lines.append(f" {i}. {format_action('文字列置換')} {highlight_args(target)}")
+                    replacements = step.get("replacements", [])
+                    for find_str, replace_str in replacements:
+                        find_disp = str(find_str).replace("\n", "\\n")
+                        replace_disp = str(replace_str).replace("\n", "\\n")
+                        summary_lines.append(
+                            f'&nbsp;&nbsp;&nbsp;&nbsp;└ "{highlight_args(find_disp)}" ➔ "{highlight_args(replace_disp)}"'
+                        )
+                elif action == "text_append":
+                    target = step.get("target_file", "")
+                    text = str(step.get("text", "")).replace("\n", "\\n")
+                    summary_lines.append(f' {i}. {format_action("テキスト追記")} {highlight_args(target)}: "{text}"')
+                else:
+                    summary_lines.append(f" {i}. {format_action('不明処理')} {highlight_args(action or '')}")
+
+        self.txt_desc.setHtml("<br>".join(summary_lines))
 
     def toggle_description(self):
         vis = not self.txt_desc.isVisible()
