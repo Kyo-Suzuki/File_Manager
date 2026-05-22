@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
                              QGroupBox, QListWidget, QListWidgetItem,
                              QListView, QTreeView, QAbstractItemView)
 from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QIcon
 from custom_dialog import QMessageBox
 
 def app_path(relative_path):
@@ -25,6 +25,9 @@ class TripleStagePatchManager(QMainWindow):
     def __init__(self):
         super().__init__()
         
+        # アイコンの設定
+        self.setWindowIcon(QIcon(app_path("icon/app_icon.png")))
+
         # バージョン情報の読み込み
         self.VERSION = ""
         try:
