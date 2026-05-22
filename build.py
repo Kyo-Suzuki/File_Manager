@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import sys
+import shutil
 
 def create_version_info():
     """version.json から PyInstaller 用のバージョン情報ファイルを生成します。"""
@@ -96,6 +97,15 @@ def build():
     print(f"Building version {json.load(open('version.json'))['version']}...")
     try:
         subprocess.run(cmd, check=True)
+        
+        # Recipe フォルダのコピー (exeと同じ階層に配置)
+        if os.path.exists('Recipe'):
+            dist_recipe = os.path.join('dist', 'Recipe')
+            if os.path.exists(dist_recipe):
+                shutil.rmtree(dist_recipe)
+            shutil.copytree('Recipe', dist_recipe)
+            print(f"Copied 'Recipe' folder to {dist_recipe}")
+
         print("\nBuild successful! Check the 'dist' folder.")
     except subprocess.CalledProcessError:
         print("\nBuild failed. Make sure pyinstaller is installed.")

@@ -12,6 +12,14 @@ from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QFont
 from custom_dialog import QMessageBox
 
+def app_path(relative_path):
+    """実行ファイル（.exe）と同じ階層の外部ファイルからパスを取得します。"""
+    if getattr(sys, 'frozen', False):
+        base_path = os.path.dirname(sys.executable)
+    else:
+        base_path = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_path, relative_path)
+
 class TripleStagePatchManager(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -21,12 +29,18 @@ class TripleStagePatchManager(QMainWindow):
         # メタデータファイル名定義
         self.META_FILE_NAME = ".patch_meta.json"
         
-        # 設定ファイルのパス (スクリプトと同じフォルダに保存)
-        self.SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json")
+        # 設定ファイルのパス (実行ファイルと同じフォルダ)
+        self.SETTINGS_FILE = app_path("settings.json")
         
         self.apply_styles()
         self.init_ui()
         self.load_settings()  # 前回の設定を復元
+        
+        # 初期状態でレシピフォルダが未設定かつ、デフォルトのRecipeフォルダが存在する場合
+        if not self.txt_recipe_dir.text() and os.path.exists(app_path("Recipe")):
+            self.txt_recipe_dir.setText(app_path("Recipe"))
+            self.reload_recipes_list()
+
         self.log("システムが起動しました。")
 
     def apply_styles(self):
