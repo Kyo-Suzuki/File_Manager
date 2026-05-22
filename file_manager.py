@@ -512,6 +512,13 @@ class TripleStagePatchManager(QMainWindow):
         if not recipe_entry:
             return
 
+        for target, bak_map in list(recipe_entry.get("initial_backups", {}).items()):
+            for rel, bak_path in list(bak_map.items()):
+                if not bak_path or not os.path.exists(bak_path):
+                    bak_map.pop(rel, None)
+            if not bak_map:
+                recipe_entry.get("initial_backups", {}).pop(target, None)
+
         if not recipe_entry.get("history"):
             recipe_entry.pop("history", None)
         if not recipe_entry.get("initial_backups"):
@@ -551,6 +558,46 @@ class TripleStagePatchManager(QMainWindow):
         bak_map.pop(rel, None)
         if not bak_map:
             recipe_entry.get("initial_backups", {}).pop(target, None)
+
+    def ensure_backup_reference(self, recipe_entry, target, rel, full_path, history_backups, new_backup_keys):
+        if not rel or not os.path.exists(full_path):
+            return None
+
+        bak_map = recipe_entry.setdefault("initial_backups", {}).setdefault(target, {})
+        bak_path = bak_map.get(rel)
+        expected_path = full_path + (".orig_dir" if os.path.isdir(full_path) else ".orig")
+
+        if not bak_path:
+            bak_path = expected_path
+            bak_map[rel] = bak_path
+            new_backup_keys.append((target, rel))
+
+        if not os.path.exists(bak_path):
+            if os.path.isdir(full_path):
+                shutil.copytree(full_path, bak_path)
+            else:
+                shutil.copy2(full_path, bak_path)
+
+        history_backups[rel] = bak_path
+        return bak_path
+
+    def get_history_backup_map(self, recipe_entry, entry):
+        backups = {}
+
+        for rel, bak_path in (entry.get("backups") or {}).items():
+            if rel and bak_path:
+                backups[rel] = bak_path
+
+        if backups:
+            return backups
+
+        target = entry.get("target_root")
+        target_backups = recipe_entry.get("initial_backups", {}).get(target, {})
+        for rel in entry.get("affected_files", []):
+            bak_path = target_backups.get(rel)
+            if bak_path:
+                backups[rel] = bak_path
+        return backups
 
     def run_patch(self):
         selected = self.lst_recipes.selectedItems()
@@ -619,25 +666,17 @@ class TripleStagePatchManager(QMainWindow):
                     seq += 1
 
                 affected = []
+                history_backups = {}
                 new_backup_keys = []
 
                 try:
                     for step in recipe.get("steps", []):
                         act = step.get("action")
                         rel_paths = [step.get(k) for k in ["destination_relative", "target_relative", "source_relative", "target_file"] if step.get(k)]
-                        bak_map = recipe_entry["initial_backups"].setdefault(target, {})
 
                         for rel in rel_paths:
                             full = os.path.join(target, rel)
-                            if os.path.exists(full) and rel not in bak_map:
-                                bak = full + (".orig_dir" if os.path.isdir(full) else ".orig")
-                                if not os.path.exists(bak):
-                                    if os.path.isdir(full):
-                                        shutil.copytree(full, bak)
-                                    else:
-                                        shutil.copy2(full, bak)
-                                bak_map[rel] = bak
-                                new_backup_keys.append((target, rel))
+                            self.ensure_backup_reference(recipe_entry, target, rel, full, history_backups, new_backup_keys)
 
                         dest = os.path.join(target, step.get("destination_relative", ""))
                         if act == "copy_directory":
@@ -677,15 +716,7 @@ class TripleStagePatchManager(QMainWindow):
                             if not os.path.exists(s_path):
                                 raise FileNotFoundError(f"対象不在: {rel_src}")
 
-                            if os.path.exists(d_path) and rel_dst not in bak_map:
-                                bak = d_path + (".orig_dir" if os.path.isdir(d_path) else ".orig")
-                                if not os.path.exists(bak):
-                                    if os.path.isdir(d_path):
-                                        shutil.copytree(d_path, bak)
-                                    else:
-                                        shutil.copy2(d_path, bak)
-                                bak_map[rel_dst] = bak
-                                new_backup_keys.append((target, rel_dst))
+                            self.ensure_backup_reference(recipe_entry, target, rel_dst, d_path, history_backups, new_backup_keys)
 
                             os.makedirs(os.path.dirname(d_path), exist_ok=True)
                             if os.path.exists(d_path):
@@ -735,7 +766,8 @@ class TripleStagePatchManager(QMainWindow):
                         "timestamp": datetime.now().isoformat(),
                         "args_list": args,
                         "target_root": target,
-                        "affected_files": list(dict.fromkeys(affected))
+                        "affected_files": list(dict.fromkeys(affected)),
+                        "backups": history_backups
                     }
                     self.log(f"➔ [{v1 or '個別適用'}] パッチ適用完了。")
                     success_count += 1
@@ -796,37 +828,36 @@ class TripleStagePatchManager(QMainWindow):
             self.log("----------------------------------------")
             self.log(f"履歴 {h_id} の部分復元を開始...")
 
-            bak_map = master["recipes"][name].get("initial_backups", {}).get(target, {})
+            recipe_entry = master["recipes"][name]
+            history_backups = self.get_history_backup_map(recipe_entry, entry)
             for rel in entry.get("affected_files", []):
                 full = os.path.join(target, rel)
-                bak_f, bak_d = full + ".orig", full + ".orig_dir"
-                if os.path.exists(bak_d):
+                bak_path = history_backups.get(rel)
+                if bak_path and os.path.exists(bak_path) and os.path.isdir(bak_path):
                     if os.path.exists(full):
                         if os.path.isdir(full):
                             shutil.rmtree(full)
                         else:
                             os.remove(full)
-                    shutil.copytree(bak_d, full)
-                    shutil.rmtree(bak_d)
-                    bak_map.pop(rel, None)
+                    shutil.copytree(bak_path, full)
+                    shutil.rmtree(bak_path)
+                    self.cleanup_missing_backup_reference(recipe_entry, target, rel)
                     self.log(f"[復旧] {rel} を元に戻し、バックアップを削除しました。")
-                elif os.path.exists(bak_f):
+                elif bak_path and os.path.exists(bak_path):
                     if os.path.exists(full):
                         if os.path.isdir(full):
                             shutil.rmtree(full)
                         else:
                             os.remove(full)
-                    shutil.copy2(bak_f, full)
-                    os.remove(bak_f)
-                    bak_map.pop(rel, None)
+                    shutil.copy2(bak_path, full)
+                    os.remove(bak_path)
+                    self.cleanup_missing_backup_reference(recipe_entry, target, rel)
                     self.log(f"[復旧] {rel} を元に戻し、バックアップを削除しました。")
                 else:
-                    self.cleanup_missing_backup_reference(master["recipes"][name], target, rel)
+                    self.cleanup_missing_backup_reference(recipe_entry, target, rel)
                     self.log(f"[スキップ] {rel} (バックアップ未作成のためそのまま維持)")
 
-            del master["recipes"][name]["history"][h_id]
-            if not bak_map:
-                master["recipes"][name].get("initial_backups", {}).pop(target, None)
+            recipe_entry["history"].pop(h_id, None)
 
             self.prune_recipe_metadata(master, name)
             metadata_deleted = self.save_master_metadata(master)
@@ -854,9 +885,18 @@ class TripleStagePatchManager(QMainWindow):
         try:
             with open(self.master_meta_file, "r", encoding="utf-8") as f:
                 master = json.load(f)
-            entry = master["recipes"].get(name, {})
-            baks = entry.get("initial_backups", {}).get(target, {})
-            for rel, bak in list(baks.items()):
+            recipe_entry = master["recipes"].get(name, {})
+            target_histories = [
+                entry for entry in recipe_entry.get("history", {}).values()
+                if entry.get("target_root") == target
+            ]
+
+            rollback_backups = {}
+            for history_entry in target_histories:
+                for rel, bak_path in self.get_history_backup_map(recipe_entry, history_entry).items():
+                    rollback_backups.setdefault(rel, bak_path)
+
+            for rel, bak in list(rollback_backups.items()):
                 full = os.path.join(target, rel)
                 if os.path.exists(bak):
                     if os.path.exists(full):
@@ -871,9 +911,8 @@ class TripleStagePatchManager(QMainWindow):
                         shutil.copy2(bak, full)
                         os.remove(bak)
                     self.log(f"[全復元] {rel} 完了")
-            if target in entry.get("initial_backups", {}):
-                del entry["initial_backups"][target]
-            hist = entry.get("history", {})
+                self.cleanup_missing_backup_reference(recipe_entry, target, rel)
+            hist = recipe_entry.get("history", {})
             for hid in [k for k, v in hist.items() if v.get("target_root") == target]:
                 del hist[hid]
 
