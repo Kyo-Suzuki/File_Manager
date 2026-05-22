@@ -752,22 +752,36 @@ class TripleStagePatchManager(QMainWindow):
                             t_path = os.path.join(target, rel_target)
                             if not os.path.exists(t_path):
                                 raise FileNotFoundError(f"ファイル不在: {rel_target}")
-                            with open(t_path, "r", encoding=encoding, errors="ignore") as f:
-                                content = f.read()
+                            
+                            content = None
+                            used_enc = encoding
+                            for enc in [encoding, "utf-8-sig", "utf-16", "shift_jis"]:
+                                try:
+                                    with open(t_path, "r", encoding=enc) as f:
+                                        content = f.read()
+                                    used_enc = enc
+                                    break
+                                except UnicodeDecodeError:
+                                    continue
+                            
+                            if content is None:
+                                raise ValueError(f"ファイルの読み込みに失敗しました (対応外の文字コード): {rel_target}")
+
+                            original_content = content
                             for f_s, r_s in step.get("replacements", []):
                                 if step.get("regex"):
-                                    new_content, count = re.subn(f_s, r_s, content)
-                                    if count == 0:
-                                        raise ValueError(f"置換対象不在: '{f_s}' ({rel_target})")
-                                    content = new_content
+                                    content = re.sub(f_s, r_s, content)
                                 else:
-                                    if f_s not in content:
-                                        raise ValueError(f"置換対象不在: '{f_s}' ({rel_target})")
                                     content = content.replace(f_s, r_s)
-                            with open(t_path, "w", encoding=encoding, newline="") as f:
+                            
+                            if content == original_content:
+                                first_f_s = step.get("replacements", [[""]])[0][0]
+                                raise ValueError(f"置換対象不在: '{first_f_s}' ({rel_target})")
+
+                            with open(t_path, "w", encoding=used_enc, newline="") as f:
                                 f.write(content)
                             affected.append(rel_target)
-                            self.log(f"  [置換] {rel_target} 完了")
+                            self.log(f"  [置換] {rel_target} 完了 ({used_enc})")
                         elif act == "text_append":
                             rel_target = step.get("target_file")
                             t_path = os.path.join(target, rel_target)
