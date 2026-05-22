@@ -40,15 +40,20 @@ class TripleStagePatchManager(QMainWindow):
         self.setWindowTitle(title)
         self.resize(1400, 900)
         
-        # メタデータ一括管理ファイルのパス
-        self.MASTER_META_FILE = app_path("patch_history.json")
-        
         # 設定ファイルのパス (実行ファイルと同じフォルダ)
         self.SETTINGS_FILE = app_path("settings.json")
         
         self.apply_styles()
         self.init_ui()
-        self.load_settings()  # 前回の設定を復元
+        self.load_settings()
+
+    @property
+    def master_meta_file(self):
+        """レシピフォルダ内のメタデータ一括管理ファイルのパス"""
+        recipe_dir = self.txt_recipe_dir.text()
+        return os.path.join(recipe_dir, "patch_history.json") if recipe_dir else ""
+
+    def apply_styles(self):
         
         # 初期状態でレシピフォルダが未設定かつ、デフォルトのRecipeフォルダが存在する場合
         if not self.txt_recipe_dir.text() and os.path.exists(app_path("Recipe")):
@@ -121,6 +126,7 @@ class TripleStagePatchManager(QMainWindow):
             QListWidget::item:hover { background-color: #e2e8f0; border-radius: 6px; }
         """)
         self.lst_history.setSpacing(4)
+        self.lst_history.itemClicked.connect(self.on_history_selected)
         history_vbox.addWidget(self.lst_history)
         lists_layout.addLayout(history_vbox, 2)
         recipe_nav_layout.addLayout(lists_layout)
@@ -360,21 +366,43 @@ class TripleStagePatchManager(QMainWindow):
         self.txt_desc.setVisible(vis)
         self.btn_toggle_desc.setText("▼ 折りたたむ" if vis else "▶ レシピ説明を表示")
 
+    def on_history_selected(self, item):
+        """履歴アイテムがクリックされた際、その時の引数セットを入力欄に復元する"""
+        history_id = item.data(Qt.UserRole)
+        selected_recipes = self.lst_recipes.selectedItems()
+        if not selected_recipes or not os.path.exists(self.master_meta_file):
+            return
+            
+        try:
+            with open(selected_recipes[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
+                name = json.load(f).get("recipe_name")
+            with open(self.master_meta_file, "r", encoding="utf-8") as f:
+                history = json.load(f).get("recipes", {}).get(name, {}).get("history", {})
+                entry = history.get(history_id)
+            
+            if entry and "args_list" in entry:
+                args = entry["args_list"]
+                if len(args) >= 1: self.txt_arg1.setText(args[0])
+                if len(args) >= 2: self.txt_arg2.setText(args[1])
+                if len(args) >= 3: self.txt_arg3.setText(args[2])
+                self.log(f"履歴 {history_id} から引数を復元しました。")
+        except Exception: pass
+
     def reload_history_list(self):
         self.lst_history.clear()
         selected = self.lst_recipes.selectedItems()
-        if not selected or not os.path.exists(self.MASTER_META_FILE): return
+        if not selected or not os.path.exists(self.master_meta_file): return
         try:
             with open(selected[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
                 name = json.load(f).get("recipe_name")
-            with open(self.MASTER_META_FILE, "r", encoding="utf-8") as f:
+            with open(self.master_meta_file, "r", encoding="utf-8") as f:
                 history = json.load(f).get("recipes", {}).get(name, {}).get("history", {})
             for h_id, entry in sorted(history.items(), reverse=True):
                 widget = QWidget()
                 widget.setFixedHeight(65)
                 layout = QVBoxLayout(widget)
                 layout.setContentsMargins(10, 5, 10, 5)
-                lbl_arg = QLabel(f"引数: {entry.get('argument')}")
+                lbl_arg = QLabel(f"{entry.get('argument')}")
                 lbl_arg.setStyleSheet("font-weight: bold;")
                 lbl_target = QLabel(f"場所: {entry.get('target_root')}")
                 lbl_target.setStyleSheet("font-size: 10px; color: #007bff;")
@@ -405,8 +433,8 @@ class TripleStagePatchManager(QMainWindow):
             name = data.get("recipe_name")
             val1_list = [v.strip() for v in self.txt_arg1.text().split(",") if v.strip()] or [""]
             
-            if os.path.exists(self.MASTER_META_FILE):
-                with open(self.MASTER_META_FILE, "r", encoding="utf-8") as f: master = json.load(f)
+            if os.path.exists(self.master_meta_file):
+                with open(self.master_meta_file, "r", encoding="utf-8") as f: master = json.load(f)
             else: master = {"recipes": {}}
             
             recipe_entry = master["recipes"].setdefault(name, {"history": {}, "initial_backups": {}})
@@ -472,9 +500,21 @@ class TripleStagePatchManager(QMainWindow):
                         with open(t_path, "a", encoding=recipe.get("encoding", "shift_jis")) as f: f.write("\n" + step.get("text", ""))
                         affected.append(step.get("target_file"))
 
-                recipe_entry["history"][h_id] = {"timestamp": datetime.now().isoformat(), "argument": ", ".join(filter(None, args)), "target_root": target, "affected_files": list(set(affected))}
+                recipe_entry["history"][h_id] = {
+                    "timestamp": datetime.now().isoformat(),
+                    "argument": ", ".join(filter(None, args)),
+                    "args_list": args,
+                    "target_root": target,
+                    "affected_files": list(set(affected))
+                }
             
-            with open(self.MASTER_META_FILE, "w", encoding="utf-8") as f: json.dump(master, f, ensure_ascii=False, indent=2)
+            with open(self.master_meta_file, "w", encoding="utf-8") as f: json.dump(master, f, ensure_ascii=False, indent=2)
+            
+            # 完了後に入力欄をクリア
+            self.txt_arg1.clear()
+            self.txt_arg2.clear()
+            self.txt_arg3.clear()
+            
             self.reload_history_list()
             QMessageBox.information(self, "完了", "パッチ適用が完了しました。")
         except Exception as e: QMessageBox.critical(self, "エラー", str(e))
@@ -485,7 +525,7 @@ class TripleStagePatchManager(QMainWindow):
         h_id = sel[0].data(Qt.UserRole)
         with open(self.lst_recipes.selectedItems()[0].data(Qt.UserRole), "r", encoding="utf-8") as f: name = json.load(f).get("recipe_name")
         try:
-            with open(self.MASTER_META_FILE, "r", encoding="utf-8") as f: master = json.load(f)
+            with open(self.master_meta_file, "r", encoding="utf-8") as f: master = json.load(f)
             entry = master["recipes"][name]["history"].get(h_id)
             if not entry: return
             target = entry["target_root"]
@@ -499,18 +539,18 @@ class TripleStagePatchManager(QMainWindow):
                     if os.path.exists(full): os.remove(full)
                     shutil.copy2(bak_f, full)
             del master["recipes"][name]["history"][h_id]
-            with open(self.MASTER_META_FILE, "w", encoding="utf-8") as f: json.dump(master, f, ensure_ascii=False, indent=2)
+            with open(self.master_meta_file, "w", encoding="utf-8") as f: json.dump(master, f, ensure_ascii=False, indent=2)
             self.reload_history_list()
             QMessageBox.information(self, "完了", "パッチを取り消しました。")
         except Exception as e: QMessageBox.critical(self, "エラー", str(e))
 
     def run_rollback(self):
         target = self.txt_target.text()
-        if not target or not os.path.exists(self.MASTER_META_FILE): return
+        if not target or not os.path.exists(self.master_meta_file): return
         with open(self.lst_recipes.selectedItems()[0].data(Qt.UserRole), "r", encoding="utf-8") as f: name = json.load(f).get("recipe_name")
         if QMessageBox.question(self, "確認", f"{target} の全変更を破棄しますか？") != QMessageBox.Yes: return
         try:
-            with open(self.MASTER_META_FILE, "r", encoding="utf-8") as f: master = json.load(f)
+            with open(self.master_meta_file, "r", encoding="utf-8") as f: master = json.load(f)
             entry = master["recipes"].get(name, {})
             baks = entry.get("initial_backups", {}).get(target, {})
             for rel, bak in baks.items():
@@ -524,7 +564,7 @@ class TripleStagePatchManager(QMainWindow):
             if target in entry.get("initial_backups", {}): del entry["initial_backups"][target]
             hist = entry.get("history", {})
             for hid in [k for k, v in hist.items() if v.get("target_root") == target]: del hist[hid]
-            with open(self.MASTER_META_FILE, "w", encoding="utf-8") as f: json.dump(master, f, ensure_ascii=False, indent=2)
+            with open(self.master_meta_file, "w", encoding="utf-8") as f: json.dump(master, f, ensure_ascii=False, indent=2)
             self.reload_history_list()
             QMessageBox.information(self, "完了", "初期状態に復元しました。")
         except Exception as e: QMessageBox.critical(self, "エラー", str(e))
