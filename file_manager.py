@@ -791,10 +791,32 @@ class TripleStagePatchManager(QMainWindow):
                             t_path = os.path.join(target, rel_target)
                             if not os.path.exists(t_path):
                                 raise FileNotFoundError(f"ファイル不在: {rel_target}")
-                            with open(t_path, "a", encoding=encoding) as f:
-                                f.write("\n" + step.get("text", ""))
+                            
+                            # 文字コードの自動判別試行
+                            content = None
+                            used_enc = encoding
+                            for enc in [encoding, "utf-8-sig", "utf-16", "shift_jis"]:
+                                try:
+                                    with open(t_path, "r", encoding=enc) as f:
+                                        content = f.read()
+                                    used_enc = enc
+                                    break
+                                except UnicodeDecodeError:
+                                    continue
+                            
+                            if content is None:
+                                raise ValueError(f"ファイルの読み込みに失敗しました (対応外の文字コード): {rel_target}")
+
+                            # 追記処理 (メモリ上で結合)
+                            append_text = step.get("text", "")
+                            if content and not content.endswith("\n"):
+                                content += "\n"
+                            content += append_text
+
+                            with open(t_path, "w", encoding=used_enc, newline="") as f:
+                                f.write(content)
                             affected.append(rel_target)
-                            self.log(f"  [追記] {rel_target} 完了")
+                            self.log(f"  [追記] {rel_target} 完了 ({used_enc})")
 
                     recipe_entry["history"][h_id] = {
                         "timestamp": datetime.now().isoformat(),
