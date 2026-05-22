@@ -700,11 +700,17 @@ class TripleStagePatchManager(QMainWindow):
                             
                             if not src or not os.path.exists(src):
                                 raise FileNotFoundError(f"ソース不在: {src}")
+                            
+                            is_new = not os.path.exists(dest)
                             if os.path.exists(dest):
                                 shutil.rmtree(dest)
+                            
                             shutil.copytree(src, dest)
-                            affected.append(step.get("destination_relative"))
-                            self.log(f"  [同期] {step.get('destination_relative')} 完了")
+                            rel_dest = step.get("destination_relative")
+                            affected.append(rel_dest)
+                            if is_new:
+                                history_backups[rel_dest] = "__NEW_FILE__"
+                            self.log(f"  [同期] {rel_dest} 完了")
                         elif act == "copy_file":
                             src = step.get("source")
                             if not src and step.get("source_relative"):
@@ -712,10 +718,15 @@ class TripleStagePatchManager(QMainWindow):
 
                             if not src or not os.path.exists(src):
                                 raise FileNotFoundError(f"ソース不在: {src}")
+                            
+                            is_new = not os.path.exists(dest)
                             os.makedirs(os.path.dirname(dest), exist_ok=True)
                             shutil.copy2(src, dest)
-                            affected.append(step.get("destination_relative"))
-                            self.log(f"  [コピー] {step.get('destination_relative')} 完了")
+                            rel_dest = step.get("destination_relative")
+                            affected.append(rel_dest)
+                            if is_new:
+                                history_backups[rel_dest] = "__NEW_FILE__"
+                            self.log(f"  [コピー] {rel_dest} 完了")
                         elif act == "delete":
                             rel_target = step.get("target_relative")
                             t_path = os.path.join(target, rel_target)
@@ -889,7 +900,14 @@ class TripleStagePatchManager(QMainWindow):
             for rel in entry.get("affected_files", []):
                 full = os.path.join(target, rel)
                 bak_path = history_backups.get(rel)
-                if bak_path and os.path.exists(bak_path) and os.path.isdir(bak_path):
+                if bak_path == "__NEW_FILE__":
+                    if os.path.exists(full):
+                        if os.path.isdir(full):
+                            shutil.rmtree(full)
+                        else:
+                            os.remove(full)
+                    self.log(f"[削除] 新規作成された {rel} を削除しました。")
+                elif bak_path and os.path.exists(bak_path) and os.path.isdir(bak_path):
                     if os.path.exists(full):
                         if os.path.isdir(full):
                             shutil.rmtree(full)
@@ -961,7 +979,14 @@ class TripleStagePatchManager(QMainWindow):
 
             for (target_root, rel), bak in list(rollback_backups.items()):
                 full = os.path.join(target_root, rel)
-                if os.path.exists(bak):
+                if bak == "__NEW_FILE__":
+                    if os.path.exists(full):
+                        if os.path.isdir(full):
+                            shutil.rmtree(full)
+                        else:
+                            os.remove(full)
+                    self.log(f"[全復元・削除] 新規作成された {rel} を削除しました。")
+                elif os.path.exists(bak):
                     if os.path.exists(full):
                         if os.path.isdir(full):
                             shutil.rmtree(full)
