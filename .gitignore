@@ -1,5 +1,7 @@
 /test
 /Recipe
+/build
+/dist
 __pycache__
 
 settings.json
