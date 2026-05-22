@@ -51,16 +51,7 @@ class TripleStagePatchManager(QMainWindow):
     def master_meta_file(self):
         """レシピフォルダ内のメタデータ一括管理ファイルのパス"""
         recipe_dir = self.txt_recipe_dir.text()
-        return os.path.join(recipe_dir, "patch_history.json") if recipe_dir else ""
-
-    def apply_styles(self):
-        
-        # 初期状態でレシピフォルダが未設定かつ、デフォルトのRecipeフォルダが存在する場合
-        if not self.txt_recipe_dir.text() and os.path.exists(app_path("Recipe")):
-            self.txt_recipe_dir.setText(app_path("Recipe"))
-            self.reload_recipes_list()
-
-        self.log("システムが起動しました。")
+        return os.path.join(recipe_dir, "_patch_history.json") if recipe_dir else ""
 
     def apply_styles(self):
         self.setStyleSheet("""
@@ -305,11 +296,12 @@ class TripleStagePatchManager(QMainWindow):
         for file in os.listdir(recipe_dir):
             if file.endswith(".json"):
                 full_path = os.path.join(recipe_dir, file)
-                display_name = os.path.splitext(file)[0]
                 try:
                     with open(full_path, "r", encoding="utf-8") as f:
-                        display_name = json.load(f).get("recipe_name", display_name)
-                except Exception: pass
+                        recipe_data = json.load(f)
+                        if "recipe_name" not in recipe_data: continue
+                        display_name = recipe_data.get("recipe_name", os.path.splitext(file)[0])
+                except Exception: continue
                 item = QListWidgetItem(display_name)
                 item.setData(Qt.UserRole, full_path)
                 self.lst_recipes.addItem(item)
@@ -324,6 +316,7 @@ class TripleStagePatchManager(QMainWindow):
                 self.print_recipe_summary(data)
             except Exception: pass
             self.resolve_target_path()
+            self.reload_history_list()
 
     def resolve_target_path(self):
         selected = self.lst_recipes.selectedItems()
@@ -347,7 +340,6 @@ class TripleStagePatchManager(QMainWindow):
             args = [self.txt_arg1.text().split(",")[0].strip(), self.txt_arg2.text().strip(), self.txt_arg3.text().strip()]
             resolved = self.replace_placeholders(data.get("target_root", ""), args)
             self.txt_target.setText(os.path.normpath(resolved) if resolved else "")
-            self.reload_history_list()
         except Exception: pass
 
     def print_recipe_summary(self, recipe_data):
