@@ -357,7 +357,7 @@ class TripleStagePatchManager(QMainWindow):
                 has = tag in raw
                 getattr(self, f"txt_arg{i}").setEnabled(has)
                 getattr(self, f"btn_file{i}").setEnabled(has)
-                getattr(self, f"txt_arg{i}").setPlaceholderText("入力が必要" if has else "不要")
+                getattr(self, f"txt_arg{i}").setPlaceholderText("入力が必要" if has else "引数なし")
             data = json.loads(raw)
             args = [self.txt_arg1.text().split(",")[0].strip(), self.txt_arg2.text().strip(), self.txt_arg3.text().strip()]
             resolved = self.replace_placeholders(data.get("target_root", ""), args)
@@ -492,6 +492,10 @@ class TripleStagePatchManager(QMainWindow):
                         self.format_history_argument(part)
                         for part in raw_argument.split(",")
                     ) if raw_argument else ""
+                
+                if not display_argument.strip():
+                    display_argument = "引数なし"
+                
                 lbl_arg = QLabel(display_argument)
                 lbl_arg.setStyleSheet("font-weight: bold;")
                 lbl_target = QLabel(f"場所: {entry.get('target_root')}")
