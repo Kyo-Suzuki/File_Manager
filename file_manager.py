@@ -47,6 +47,12 @@ class TripleStagePatchManager(QMainWindow):
         self.init_ui()
         self.load_settings()
 
+        if not self.txt_recipe_dir.text() and os.path.exists(app_path("Recipe")):
+            self.txt_recipe_dir.setText(app_path("Recipe"))
+            self.reload_recipes_list()
+
+        self.log("システムが起動しました。")
+
     @property
     def master_meta_file(self):
         """レシピフォルダ内のメタデータ一括管理ファイルのパス"""
@@ -212,14 +218,17 @@ class TripleStagePatchManager(QMainWindow):
                 if recipe_dir and os.path.exists(recipe_dir):
                     self.txt_recipe_dir.setText(recipe_dir)
                     self.reload_recipes_list()
-            except Exception: pass
+                    self.log(f"前回のレシピフォルダを復元: {recipe_dir}")
+            except Exception as e:
+                self.log(f"設定読み込みエラー: {str(e)}")
 
     def save_settings(self):
         try:
             settings = {"recipe_dir": self.txt_recipe_dir.text()}
             with open(self.SETTINGS_FILE, "w", encoding="utf-8") as f:
                 json.dump(settings, f, ensure_ascii=False, indent=2)
-        except Exception: pass
+        except Exception as e:
+            self.log(f"設定保存エラー: {str(e)}")
 
     def get_desktop_path(self):
         desktop = os.path.join(os.path.expanduser("~"), "Desktop")
@@ -296,25 +305,31 @@ class TripleStagePatchManager(QMainWindow):
         for file in os.listdir(recipe_dir):
             if file.endswith(".json"):
                 full_path = os.path.join(recipe_dir, file)
+                display_name = os.path.splitext(file)[0]
                 try:
                     with open(full_path, "r", encoding="utf-8") as f:
                         recipe_data = json.load(f)
-                        if "recipe_name" not in recipe_data: continue
-                        display_name = recipe_data.get("recipe_name", os.path.splitext(file)[0])
-                except Exception: continue
+                        recipe_name = recipe_data.get("recipe_name")
+                        if recipe_name:
+                            display_name = recipe_name
+                except Exception as e:
+                    self.log(f"レシピ読み込み失敗 ({file}): {str(e)}")
                 item = QListWidgetItem(display_name)
                 item.setData(Qt.UserRole, full_path)
                 self.lst_recipes.addItem(item)
+        self.log(f"レシピを {self.lst_recipes.count()} 件読み込みました。")
 
     def on_recipe_selected(self):
         selected = self.lst_recipes.selectedItems()
         if selected:
             path = selected[0].data(Qt.UserRole)
+            self.log(f"選択中のレシピ: {selected[0].text()}")
             try:
                 with open(path, "r", encoding="utf-8") as f:
                     data = json.load(f)
                 self.print_recipe_summary(data)
-            except Exception: pass
+            except Exception as e:
+                self.log(f"レシピ読み込みエラー: {str(e)}")
             self.resolve_target_path()
             self.reload_history_list()
 
@@ -340,7 +355,8 @@ class TripleStagePatchManager(QMainWindow):
             args = [self.txt_arg1.text().split(",")[0].strip(), self.txt_arg2.text().strip(), self.txt_arg3.text().strip()]
             resolved = self.replace_placeholders(data.get("target_root", ""), args)
             self.txt_target.setText(os.path.normpath(resolved) if resolved else "")
-        except Exception: pass
+        except Exception as e:
+            self.log(f"ターゲットパス解析エラー: {str(e)}")
 
     def print_recipe_summary(self, recipe_data):
         def hl(t): return t.replace("{M}", "<b>{M}</b>").replace("{S1}", "<b>{S1}</b>").replace("{S2}", "<b>{S2}</b>")
@@ -406,7 +422,8 @@ class TripleStagePatchManager(QMainWindow):
                 item.setSizeHint(QSize(200, 65))
                 self.lst_history.addItem(item)
                 self.lst_history.setItemWidget(item, widget)
-        except Exception: pass
+        except Exception as e:
+            self.log(f"履歴読み込みエラー: {str(e)}")
 
     def log(self, text):
         self.txt_log.appendPlainText(f"[{datetime.now().strftime('%H:%M:%S')}] {text}")
@@ -415,151 +432,365 @@ class TripleStagePatchManager(QMainWindow):
         padded = list(args) + [""] * (3 - len(args))
         return t.replace("{M}", padded[0]).replace("{S1}", padded[1]).replace("{S2}", padded[2])
 
+    def prune_recipe_metadata(self, master, recipe_name):
+        recipes = master.get("recipes", {})
+        recipe_entry = recipes.get(recipe_name)
+        if not recipe_entry:
+            return
+
+        if not recipe_entry.get("history"):
+            recipe_entry.pop("history", None)
+        if not recipe_entry.get("initial_backups"):
+            recipe_entry.pop("initial_backups", None)
+        if not recipe_entry:
+            recipes.pop(recipe_name, None)
+
+    def save_master_metadata(self, master):
+        if master.get("recipes"):
+            with open(self.master_meta_file, "w", encoding="utf-8") as f:
+                json.dump(master, f, ensure_ascii=False, indent=2)
+            return False
+
+        if os.path.exists(self.master_meta_file):
+            os.remove(self.master_meta_file)
+        return True
+
     def run_patch(self):
         selected = self.lst_recipes.selectedItems()
-        if not selected: return
+        if not selected:
+            QMessageBox.warning(self, "警告", "レシピを選択してください。")
+            return
         recipe_path = selected[0].data(Qt.UserRole)
         try:
-            with open(recipe_path, "r", encoding="utf-8") as f: raw = f.read()
+            with open(recipe_path, "r", encoding="utf-8") as f:
+                raw = f.read()
             data = json.loads(raw)
             name = data.get("recipe_name")
+            if not name:
+                raise ValueError("recipe_name が未定義です。")
+
+            has_m = "{M}" in raw
+            has_s1 = "{S1}" in raw
+            has_s2 = "{S2}" in raw
+
             val1_list = [v.strip() for v in self.txt_arg1.text().split(",") if v.strip()] or [""]
-            
+            val2 = self.txt_arg2.text().strip()
+            val3 = self.txt_arg3.text().strip()
+
+            if has_m and not val1_list[0]:
+                QMessageBox.warning(self, "警告", "メイン引数 {M} の入力が必要です。")
+                return
+            if has_s1 and not val2:
+                QMessageBox.warning(self, "警告", "サブ引数 1 {S1} の入力が必要です。")
+                return
+            if has_s2 and not val3:
+                QMessageBox.warning(self, "警告", "サブ引数 2 {S2} の入力が必要です。")
+                return
+
             if os.path.exists(self.master_meta_file):
-                with open(self.master_meta_file, "r", encoding="utf-8") as f: master = json.load(f)
-            else: master = {"recipes": {}}
-            
+                with open(self.master_meta_file, "r", encoding="utf-8") as f:
+                    master = json.load(f)
+            else:
+                master = {"recipes": {}}
+
             recipe_entry = master["recipes"].setdefault(name, {"history": {}, "initial_backups": {}})
-            
+            self.log("----------------------------------------")
+            self.log(f"一括パッチ適用処理を開始します (全 {len(val1_list)} 件)...")
+
+            success_count = 0
+            failures = []
+
             for v1 in val1_list:
-                args = [v1, self.txt_arg2.text().strip(), self.txt_arg3.text().strip()]
+                args = [v1, val2, val3]
+                display_args = ", ".join(filter(None, args))
                 target = os.path.normpath(self.replace_placeholders(data.get("target_root", ""), args))
-                if not target or target == ".": continue
-                
+                if not target or target == ".":
+                    self.log(f"❌ エラー [{v1 or '個別適用'}]: ターゲットフォルダのパス解決に失敗しました。")
+                    failures.append((v1 or "個別適用", "ターゲットフォルダのパス解決失敗"))
+                    continue
+
                 recipe = json.loads(self.replace_placeholders(raw, [json.dumps(a, ensure_ascii=False)[1:-1] for a in args]))
-                h_id = f"PATCH_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{len(recipe_entry['history']):02d}"
+                encoding = recipe.get("encoding", "shift_jis")
+                self.log(f"➢ [{v1 or '個別適用'}] 適用先: {target}")
+
+                base_id = f"PATCH_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                seq = 0
+                while True:
+                    h_id = f"{base_id}_{seq:02d}"
+                    if h_id not in recipe_entry["history"]:
+                        break
+                    seq += 1
+
                 affected = []
-                
-                for step in recipe.get("steps", []):
-                    act = step.get("action")
-                    rel_paths = [step.get(k) for k in ["destination_relative", "target_relative", "source_relative", "target_file"] if step.get(k)]
-                    for rel in rel_paths:
-                        full = os.path.join(target, rel)
-                        if os.path.exists(full):
-                            bak_map = recipe_entry["initial_backups"].setdefault(target, {})
-                            if rel not in bak_map:
+                new_backup_keys = []
+
+                try:
+                    for step in recipe.get("steps", []):
+                        act = step.get("action")
+                        rel_paths = [step.get(k) for k in ["destination_relative", "target_relative", "source_relative", "target_file"] if step.get(k)]
+                        bak_map = recipe_entry["initial_backups"].setdefault(target, {})
+
+                        for rel in rel_paths:
+                            full = os.path.join(target, rel)
+                            if os.path.exists(full) and rel not in bak_map:
                                 bak = full + (".orig_dir" if os.path.isdir(full) else ".orig")
                                 if not os.path.exists(bak):
-                                    if os.path.isdir(full): shutil.copytree(full, bak)
-                                    else: shutil.copy2(full, bak)
+                                    if os.path.isdir(full):
+                                        shutil.copytree(full, bak)
+                                    else:
+                                        shutil.copy2(full, bak)
                                 bak_map[rel] = bak
-                    
-                    # 実際の操作
-                    dest = os.path.join(target, step.get("destination_relative", ""))
-                    if act == "copy_directory":
-                        if os.path.exists(dest): shutil.rmtree(dest)
-                        shutil.copytree(step.get("source"), dest)
-                        affected.append(step.get("destination_relative"))
-                    elif act == "copy_file":
-                        os.makedirs(os.path.dirname(dest), exist_ok=True)
-                        shutil.copy2(step.get("source"), dest)
-                        affected.append(step.get("destination_relative"))
-                    elif act == "delete":
-                        t_path = os.path.join(target, step.get("target_relative"))
-                        if os.path.exists(t_path):
-                            if os.path.isdir(t_path): shutil.rmtree(t_path)
-                            else: os.remove(t_path)
-                            affected.append(step.get("target_relative"))
-                    elif act in ["rename", "move"]:
-                        s_path = os.path.join(target, step.get("source_relative"))
-                        d_path = os.path.join(target, step.get("destination_relative"))
-                        os.makedirs(os.path.dirname(d_path), exist_ok=True)
-                        if os.path.exists(d_path):
-                            if os.path.isdir(d_path): shutil.rmtree(d_path)
-                            else: os.remove(d_path)
-                        if act == "rename": os.rename(s_path, d_path)
-                        else: shutil.move(s_path, d_path)
-                        affected.extend([step.get("source_relative"), step.get("destination_relative")])
-                    elif act == "text_replace":
-                        t_path = os.path.join(target, step.get("target_file"))
-                        with open(t_path, "r", encoding=recipe.get("encoding", "shift_jis"), errors="ignore") as f: content = f.read()
-                        for f_s, r_s in step.get("replacements", []):
-                            content = re.sub(f_s, r_s, content) if step.get("regex") else content.replace(f_s, r_s)
-                        with open(t_path, "w", encoding=recipe.get("encoding", "shift_jis"), newline="") as f: f.write(content)
-                        affected.append(step.get("target_file"))
-                    elif act == "text_append":
-                        t_path = os.path.join(target, step.get("target_file"))
-                        with open(t_path, "a", encoding=recipe.get("encoding", "shift_jis")) as f: f.write("\n" + step.get("text", ""))
-                        affected.append(step.get("target_file"))
+                                new_backup_keys.append((target, rel))
 
-                recipe_entry["history"][h_id] = {
-                    "timestamp": datetime.now().isoformat(),
-                    "argument": ", ".join(filter(None, args)),
-                    "args_list": args,
-                    "target_root": target,
-                    "affected_files": list(set(affected))
-                }
-            
-            with open(self.master_meta_file, "w", encoding="utf-8") as f: json.dump(master, f, ensure_ascii=False, indent=2)
-            
-            # 完了後に入力欄をクリア
-            self.txt_arg1.clear()
-            self.txt_arg2.clear()
-            self.txt_arg3.clear()
-            
+                        dest = os.path.join(target, step.get("destination_relative", ""))
+                        if act == "copy_directory":
+                            src = step.get("source") or step.get("source_relative")
+                            if not src or not os.path.exists(src):
+                                raise FileNotFoundError(f"ソース不在: {src}")
+                            if os.path.exists(dest):
+                                shutil.rmtree(dest)
+                            shutil.copytree(src, dest)
+                            affected.append(step.get("destination_relative"))
+                            self.log(f"  [同期] {step.get('destination_relative')} 完了")
+                        elif act == "copy_file":
+                            src = step.get("source") or step.get("source_relative")
+                            if not src or not os.path.exists(src):
+                                raise FileNotFoundError(f"ソース不在: {src}")
+                            os.makedirs(os.path.dirname(dest), exist_ok=True)
+                            shutil.copy2(src, dest)
+                            affected.append(step.get("destination_relative"))
+                            self.log(f"  [コピー] {step.get('destination_relative')} 完了")
+                        elif act == "delete":
+                            rel_target = step.get("target_relative")
+                            t_path = os.path.join(target, rel_target)
+                            if not os.path.exists(t_path):
+                                self.log(f"  [スキップ] 削除対象不在: {rel_target}")
+                                continue
+                            if os.path.isdir(t_path):
+                                shutil.rmtree(t_path)
+                            else:
+                                os.remove(t_path)
+                            affected.append(rel_target)
+                            self.log(f"  [削除] {rel_target} 完了")
+                        elif act in ["rename", "move"]:
+                            rel_src = step.get("source_relative")
+                            rel_dst = step.get("destination_relative")
+                            s_path = os.path.join(target, rel_src)
+                            d_path = os.path.join(target, rel_dst)
+                            if not os.path.exists(s_path):
+                                raise FileNotFoundError(f"対象不在: {rel_src}")
+
+                            if os.path.exists(d_path) and rel_dst not in bak_map:
+                                bak = d_path + (".orig_dir" if os.path.isdir(d_path) else ".orig")
+                                if not os.path.exists(bak):
+                                    if os.path.isdir(d_path):
+                                        shutil.copytree(d_path, bak)
+                                    else:
+                                        shutil.copy2(d_path, bak)
+                                bak_map[rel_dst] = bak
+                                new_backup_keys.append((target, rel_dst))
+
+                            os.makedirs(os.path.dirname(d_path), exist_ok=True)
+                            if os.path.exists(d_path):
+                                if os.path.isdir(d_path):
+                                    shutil.rmtree(d_path)
+                                else:
+                                    os.remove(d_path)
+                            if act == "rename":
+                                os.rename(s_path, d_path)
+                                self.log(f"  [改名] {rel_src} -> {rel_dst}")
+                            else:
+                                shutil.move(s_path, d_path)
+                                self.log(f"  [移動] {rel_src} -> {rel_dst} 完了")
+                            affected.extend([rel_src, rel_dst])
+                        elif act == "text_replace":
+                            rel_target = step.get("target_file")
+                            t_path = os.path.join(target, rel_target)
+                            if not os.path.exists(t_path):
+                                raise FileNotFoundError(f"ファイル不在: {rel_target}")
+                            with open(t_path, "r", encoding=encoding, errors="ignore") as f:
+                                content = f.read()
+                            for f_s, r_s in step.get("replacements", []):
+                                if step.get("regex"):
+                                    new_content, count = re.subn(f_s, r_s, content)
+                                    if count == 0:
+                                        raise ValueError(f"置換対象不在: '{f_s}' ({rel_target})")
+                                    content = new_content
+                                else:
+                                    if f_s not in content:
+                                        raise ValueError(f"置換対象不在: '{f_s}' ({rel_target})")
+                                    content = content.replace(f_s, r_s)
+                            with open(t_path, "w", encoding=encoding, newline="") as f:
+                                f.write(content)
+                            affected.append(rel_target)
+                            self.log(f"  [置換] {rel_target} 完了")
+                        elif act == "text_append":
+                            rel_target = step.get("target_file")
+                            t_path = os.path.join(target, rel_target)
+                            if not os.path.exists(t_path):
+                                raise FileNotFoundError(f"ファイル不在: {rel_target}")
+                            with open(t_path, "a", encoding=encoding) as f:
+                                f.write("\n" + step.get("text", ""))
+                            affected.append(rel_target)
+                            self.log(f"  [追記] {rel_target} 完了")
+
+                    recipe_entry["history"][h_id] = {
+                        "timestamp": datetime.now().isoformat(),
+                        "argument": display_args,
+                        "args_list": args,
+                        "target_root": target,
+                        "affected_files": list(dict.fromkeys(affected))
+                    }
+                    self.log(f"➔ [{v1 or '個別適用'}] パッチ適用完了。")
+                    success_count += 1
+                except Exception as e_inner:
+                    for backup_target, rel in reversed(new_backup_keys):
+                        bak_map = recipe_entry.get("initial_backups", {}).get(backup_target, {})
+                        bak_path = bak_map.get(rel)
+                        if bak_path and os.path.exists(bak_path):
+                            if os.path.isdir(bak_path):
+                                shutil.rmtree(bak_path)
+                            else:
+                                os.remove(bak_path)
+                        bak_map.pop(rel, None)
+                        if not bak_map:
+                            recipe_entry.get("initial_backups", {}).pop(backup_target, None)
+                    self.log(f"❌ エラー [{v1 or '個別適用'}]: {str(e_inner)}")
+                    failures.append((v1 or "個別適用", str(e_inner)))
+
+            self.prune_recipe_metadata(master, name)
+            metadata_deleted = self.save_master_metadata(master)
+            if metadata_deleted:
+                self.log("履歴が空になったため、管理メタデータを削除しました。")
+
+            if not failures:
+                self.txt_arg1.clear()
+                self.txt_arg2.clear()
+                self.txt_arg3.clear()
             self.reload_history_list()
-            QMessageBox.information(self, "完了", "パッチ適用が完了しました。")
-        except Exception as e: QMessageBox.critical(self, "エラー", str(e))
+            QApplication.processEvents()
+
+            if failures:
+                fail_msgs = "\n".join([f"・{val}: {err}" for val, err in failures])
+                QMessageBox.warning(
+                    self,
+                    "適用完了 (一部失敗あり)",
+                    f"一括パッチ適用処理が完了しました。\n\n成功件数: {success_count}件\n失敗件数: {len(failures)}件\n\n失敗した詳細情報:\n{fail_msgs}"
+                )
+            else:
+                QMessageBox.information(self, "完了", f"パッチ適用が完了しました。\n総適用数: {success_count}件")
+        except Exception as e:
+            self.log(f"❌ システムエラー: {str(e)}")
+            QMessageBox.critical(self, "エラー", str(e))
 
     def run_undo_selected(self):
         sel = self.lst_history.selectedItems()
-        if not sel: return
+        if not sel:
+            QMessageBox.warning(self, "選択なし", "戻したい履歴をリストから選択してください。")
+            return
         h_id = sel[0].data(Qt.UserRole)
-        with open(self.lst_recipes.selectedItems()[0].data(Qt.UserRole), "r", encoding="utf-8") as f: name = json.load(f).get("recipe_name")
+        with open(self.lst_recipes.selectedItems()[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
+            name = json.load(f).get("recipe_name")
         try:
-            with open(self.master_meta_file, "r", encoding="utf-8") as f: master = json.load(f)
+            with open(self.master_meta_file, "r", encoding="utf-8") as f:
+                master = json.load(f)
             entry = master["recipes"][name]["history"].get(h_id)
             if not entry: return
             target = entry["target_root"]
+            self.log("----------------------------------------")
+            self.log(f"履歴 {h_id} の部分復元を開始...")
+
+            bak_map = master["recipes"][name].get("initial_backups", {}).get(target, {})
             for rel in entry.get("affected_files", []):
                 full = os.path.join(target, rel)
                 bak_f, bak_d = full + ".orig", full + ".orig_dir"
                 if os.path.exists(bak_d):
-                    if os.path.exists(full): shutil.rmtree(full)
+                    if os.path.exists(full):
+                        if os.path.isdir(full):
+                            shutil.rmtree(full)
+                        else:
+                            os.remove(full)
                     shutil.copytree(bak_d, full)
+                    shutil.rmtree(bak_d)
+                    bak_map.pop(rel, None)
+                    self.log(f"[復旧] {rel} を元に戻し、バックアップを削除しました。")
                 elif os.path.exists(bak_f):
-                    if os.path.exists(full): os.remove(full)
+                    if os.path.exists(full):
+                        if os.path.isdir(full):
+                            shutil.rmtree(full)
+                        else:
+                            os.remove(full)
                     shutil.copy2(bak_f, full)
+                    os.remove(bak_f)
+                    bak_map.pop(rel, None)
+                    self.log(f"[復旧] {rel} を元に戻し、バックアップを削除しました。")
+                else:
+                    self.log(f"[スキップ] {rel} (バックアップ未作成のためそのまま維持)")
+
             del master["recipes"][name]["history"][h_id]
-            with open(self.master_meta_file, "w", encoding="utf-8") as f: json.dump(master, f, ensure_ascii=False, indent=2)
+            if not bak_map:
+                master["recipes"][name].get("initial_backups", {}).pop(target, None)
+
+            self.prune_recipe_metadata(master, name)
+            metadata_deleted = self.save_master_metadata(master)
+            if metadata_deleted:
+                self.log("➔ 履歴がすべて復元されたため、管理メタデータを自動消去しました。")
+            self.log(f"➔ 履歴 {h_id} を取り消しました。")
             self.reload_history_list()
+            QApplication.processEvents()
             QMessageBox.information(self, "完了", "パッチを取り消しました。")
-        except Exception as e: QMessageBox.critical(self, "エラー", str(e))
+        except Exception as e:
+            self.log(f"❌ 復元失敗: {str(e)}")
+            QMessageBox.critical(self, "エラー", str(e))
 
     def run_rollback(self):
         target = self.txt_target.text()
-        if not target or not os.path.exists(self.master_meta_file): return
-        with open(self.lst_recipes.selectedItems()[0].data(Qt.UserRole), "r", encoding="utf-8") as f: name = json.load(f).get("recipe_name")
-        if QMessageBox.question(self, "確認", f"{target} の全変更を破棄しますか？") != QMessageBox.Yes: return
+        if not target or not os.path.exists(self.master_meta_file):
+            QMessageBox.warning(self, "復元不可", "管理データが見つかりません。")
+            return
+        with open(self.lst_recipes.selectedItems()[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
+            name = json.load(f).get("recipe_name")
+        if QMessageBox.question(self, "確認", f"{target} の全変更を破棄しますか？") != QMessageBox.Yes:
+            return
+        self.log("----------------------------------------")
+        self.log("全復元処理を開始...")
         try:
-            with open(self.master_meta_file, "r", encoding="utf-8") as f: master = json.load(f)
+            with open(self.master_meta_file, "r", encoding="utf-8") as f:
+                master = json.load(f)
             entry = master["recipes"].get(name, {})
             baks = entry.get("initial_backups", {}).get(target, {})
-            for rel, bak in baks.items():
+            for rel, bak in list(baks.items()):
                 full = os.path.join(target, rel)
                 if os.path.exists(bak):
                     if os.path.exists(full):
-                        if os.path.isdir(full): shutil.rmtree(full)
-                        else: os.remove(full)
-                    if os.path.isdir(bak): shutil.copytree(bak, full)
-                    else: shutil.copy2(bak, full)
-            if target in entry.get("initial_backups", {}): del entry["initial_backups"][target]
+                        if os.path.isdir(full):
+                            shutil.rmtree(full)
+                        else:
+                            os.remove(full)
+                    if os.path.isdir(bak):
+                        shutil.copytree(bak, full)
+                        shutil.rmtree(bak)
+                    else:
+                        shutil.copy2(bak, full)
+                        os.remove(bak)
+                    self.log(f"[全復元] {rel} 完了")
+            if target in entry.get("initial_backups", {}):
+                del entry["initial_backups"][target]
             hist = entry.get("history", {})
-            for hid in [k for k, v in hist.items() if v.get("target_root") == target]: del hist[hid]
-            with open(self.master_meta_file, "w", encoding="utf-8") as f: json.dump(master, f, ensure_ascii=False, indent=2)
+            for hid in [k for k, v in hist.items() if v.get("target_root") == target]:
+                del hist[hid]
+
+            self.prune_recipe_metadata(master, name)
+            metadata_deleted = self.save_master_metadata(master)
+            if metadata_deleted:
+                self.log("➔ 管理メタデータが空になったため自動消去しました。")
+            self.log("➔ すべて初期状態に戻しました。")
             self.reload_history_list()
+            QApplication.processEvents()
             QMessageBox.information(self, "完了", "初期状態に復元しました。")
-        except Exception as e: QMessageBox.critical(self, "エラー", str(e))
+        except Exception as e:
+            self.log(f"❌ 復元失敗: {str(e)}")
+            QMessageBox.critical(self, "エラー", str(e))
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
