@@ -689,6 +689,8 @@ class TripleStagePatchManager(QMainWindow):
 
                         if backup_enabled:
                             for rel in rel_paths:
+                                if history_backups.get(rel) == "__NEW_FILE__":
+                                    continue
                                 full = os.path.join(target, rel)
                                 self.ensure_backup_reference(recipe_entry, target, rel, full, history_backups, new_backup_keys)
 
@@ -747,7 +749,12 @@ class TripleStagePatchManager(QMainWindow):
                             if not os.path.exists(s_path):
                                 raise FileNotFoundError(f"対象不在: {rel_src}")
 
-                            self.ensure_backup_reference(recipe_entry, target, rel_dst, d_path, history_backups, new_backup_keys)
+                            src_is_new = history_backups.get(rel_src) == "__NEW_FILE__"
+                            if src_is_new:
+                                history_backups.pop(rel_src, None)
+                                history_backups[rel_dst] = "__NEW_FILE__"
+                            else:
+                                self.ensure_backup_reference(recipe_entry, target, rel_dst, d_path, history_backups, new_backup_keys)
 
                             os.makedirs(os.path.dirname(d_path), exist_ok=True)
                             if os.path.exists(d_path):
