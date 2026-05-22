@@ -471,7 +471,12 @@ class TripleStagePatchManager(QMainWindow):
                 widget.setFixedHeight(65)
                 layout = QVBoxLayout(widget)
                 layout.setContentsMargins(10, 5, 10, 5)
-                lbl_arg = QLabel(f"{entry.get('argument')}")
+                raw_argument = str(entry.get("argument") or "")
+                display_argument = ", ".join(
+                    self.format_history_argument(part)
+                    for part in raw_argument.split(",")
+                ) if raw_argument else ""
+                lbl_arg = QLabel(display_argument)
                 lbl_arg.setStyleSheet("font-weight: bold;")
                 lbl_target = QLabel(f"場所: {entry.get('target_root')}")
                 lbl_target.setStyleSheet("font-size: 10px; color: #007bff;")
@@ -515,6 +520,23 @@ class TripleStagePatchManager(QMainWindow):
         if os.path.exists(self.master_meta_file):
             os.remove(self.master_meta_file)
         return True
+
+    def shorten_display_path(self, path_text):
+        normalized = os.path.normpath(str(path_text or ""))
+        if not normalized:
+            return ""
+        tail = os.path.basename(normalized)
+        if not tail:
+            tail = os.path.basename(os.path.dirname(normalized))
+        return f".../{tail}" if tail else normalized
+
+    def format_history_argument(self, arg_text):
+        value = str(arg_text or "").strip()
+        if not value:
+            return ""
+        if any(sep in value for sep in ("\\", "/")) or os.path.isabs(value):
+            return self.shorten_display_path(value)
+        return value
 
     def run_patch(self):
         selected = self.lst_recipes.selectedItems()
