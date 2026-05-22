@@ -235,8 +235,14 @@ class TripleStagePatchManager(QMainWindow):
         if not os.path.exists(desktop): desktop = os.path.join(os.path.expanduser("~"), "OneDrive", "Desktop")
         return os.path.normpath(desktop if os.path.exists(desktop) else os.path.expanduser("~"))
 
+    def get_recipe_fallback_dir(self):
+        recipe_dir = self.txt_recipe_dir.text().strip()
+        if recipe_dir and os.path.isdir(recipe_dir):
+            return os.path.normpath(recipe_dir)
+        return self.get_desktop_path()
+
     def get_resolve_start_dir(self, target_arg_index):
-        fallback = self.get_desktop_path()
+        fallback = self.get_recipe_fallback_dir()
         selected = self.lst_recipes.selectedItems()
         if not selected: return fallback
         try:
@@ -872,32 +878,39 @@ class TripleStagePatchManager(QMainWindow):
             QMessageBox.critical(self, "エラー", str(e))
 
     def run_rollback(self):
-        target = self.txt_target.text()
-        if not target or not os.path.exists(self.master_meta_file):
+        selected_recipes = self.lst_recipes.selectedItems()
+        if not selected_recipes or not os.path.exists(self.master_meta_file):
             QMessageBox.warning(self, "復元不可", "管理データが見つかりません。")
             return
-        with open(self.lst_recipes.selectedItems()[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
+        with open(selected_recipes[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
             name = json.load(f).get("recipe_name")
-        if QMessageBox.question(self, "確認", f"{target} の全変更を破棄しますか？") != QMessageBox.Yes:
+        if not name:
+            QMessageBox.warning(self, "復元不可", "レシピ名が取得できません。")
+            return
+
+        if QMessageBox.question(self, "確認", f"レシピ {name} の全変更を破棄しますか？") != QMessageBox.Yes:
             return
         self.log("----------------------------------------")
-        self.log("全復元処理を開始...")
+        self.log(f"レシピ {name} の全復元処理を開始...")
         try:
             with open(self.master_meta_file, "r", encoding="utf-8") as f:
                 master = json.load(f)
             recipe_entry = master["recipes"].get(name, {})
-            target_histories = [
-                entry for entry in recipe_entry.get("history", {}).values()
-                if entry.get("target_root") == target
-            ]
+            target_histories_by_root = {}
+            for history_entry in recipe_entry.get("history", {}).values():
+                target_root = history_entry.get("target_root")
+                if not target_root:
+                    continue
+                target_histories_by_root.setdefault(target_root, []).append(history_entry)
 
             rollback_backups = {}
-            for history_entry in target_histories:
-                for rel, bak_path in self.get_history_backup_map(recipe_entry, history_entry).items():
-                    rollback_backups.setdefault(rel, bak_path)
+            for target_root, history_entries in target_histories_by_root.items():
+                for history_entry in history_entries:
+                    for rel, bak_path in self.get_history_backup_map(recipe_entry, history_entry).items():
+                        rollback_backups.setdefault((target_root, rel), bak_path)
 
-            for rel, bak in list(rollback_backups.items()):
-                full = os.path.join(target, rel)
+            for (target_root, rel), bak in list(rollback_backups.items()):
+                full = os.path.join(target_root, rel)
                 if os.path.exists(bak):
                     if os.path.exists(full):
                         if os.path.isdir(full):
@@ -910,10 +923,11 @@ class TripleStagePatchManager(QMainWindow):
                     else:
                         shutil.copy2(bak, full)
                         os.remove(bak)
-                    self.log(f"[全復元] {rel} 完了")
-                self.cleanup_missing_backup_reference(recipe_entry, target, rel)
+                    self.log(f"[全復元] {target_root} -> {rel} 完了")
+                self.cleanup_missing_backup_reference(recipe_entry, target_root, rel)
+
             hist = recipe_entry.get("history", {})
-            for hid in [k for k, v in hist.items() if v.get("target_root") == target]:
+            for hid in list(hist.keys()):
                 del hist[hid]
 
             self.prune_recipe_metadata(master, name)
