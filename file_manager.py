@@ -471,11 +471,19 @@ class TripleStagePatchManager(QMainWindow):
                 widget.setFixedHeight(65)
                 layout = QVBoxLayout(widget)
                 layout.setContentsMargins(10, 5, 10, 5)
-                raw_argument = str(entry.get("argument") or "")
-                display_argument = ", ".join(
-                    self.format_history_argument(part)
-                    for part in raw_argument.split(",")
-                ) if raw_argument else ""
+                args_list = entry.get("args_list", [])
+                if args_list:
+                    display_argument = ", ".join(
+                        self.format_history_argument(part)
+                        for part in args_list
+                        if str(part or "").strip()
+                    )
+                else:
+                    raw_argument = str(entry.get("argument") or "")
+                    display_argument = ", ".join(
+                        self.format_history_argument(part)
+                        for part in raw_argument.split(",")
+                    ) if raw_argument else ""
                 lbl_arg = QLabel(display_argument)
                 lbl_arg.setStyleSheet("font-weight: bold;")
                 lbl_target = QLabel(f"場所: {entry.get('target_root')}")
@@ -537,6 +545,12 @@ class TripleStagePatchManager(QMainWindow):
         if any(sep in value for sep in ("\\", "/")) or os.path.isabs(value):
             return self.shorten_display_path(value)
         return value
+
+    def cleanup_missing_backup_reference(self, recipe_entry, target, rel):
+        bak_map = recipe_entry.get("initial_backups", {}).get(target, {})
+        bak_map.pop(rel, None)
+        if not bak_map:
+            recipe_entry.get("initial_backups", {}).pop(target, None)
 
     def run_patch(self):
         selected = self.lst_recipes.selectedItems()
@@ -719,7 +733,6 @@ class TripleStagePatchManager(QMainWindow):
 
                     recipe_entry["history"][h_id] = {
                         "timestamp": datetime.now().isoformat(),
-                        "argument": display_args,
                         "args_list": args,
                         "target_root": target,
                         "affected_files": list(dict.fromkeys(affected))
@@ -808,6 +821,7 @@ class TripleStagePatchManager(QMainWindow):
                     bak_map.pop(rel, None)
                     self.log(f"[復旧] {rel} を元に戻し、バックアップを削除しました。")
                 else:
+                    self.cleanup_missing_backup_reference(master["recipes"][name], target, rel)
                     self.log(f"[スキップ] {rel} (バックアップ未作成のためそのまま維持)")
 
             del master["recipes"][name]["history"][h_id]
