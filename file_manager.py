@@ -305,15 +305,16 @@ class TripleStagePatchManager(QMainWindow):
         for file in os.listdir(recipe_dir):
             if file.endswith(".json"):
                 full_path = os.path.join(recipe_dir, file)
-                display_name = os.path.splitext(file)[0]
                 try:
                     with open(full_path, "r", encoding="utf-8") as f:
                         recipe_data = json.load(f)
                         recipe_name = recipe_data.get("recipe_name")
-                        if recipe_name:
-                            display_name = recipe_name
+                        if not recipe_name:
+                            continue
                 except Exception as e:
                     self.log(f"レシピ読み込み失敗 ({file}): {str(e)}")
+                    continue
+                display_name = recipe_name
                 item = QListWidgetItem(display_name)
                 item.setData(Qt.UserRole, full_path)
                 self.lst_recipes.addItem(item)
