@@ -7,8 +7,9 @@ PySide6用の完全無音・極上モダンライトモード独自ダイアロ�
 """
 
 import sys
-from PySide6.QtWidgets import QApplication, QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
-from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QApplication, QDialog, QVBoxLayout, QHBoxLayout, 
+                             QLabel, QPushButton, QFrame, QWidget)
+from PySide6.QtCore import Qt, QSize
 
 class CustomMessageBox(QDialog):
     Yes = 1
@@ -159,6 +160,89 @@ class CustomMessageBox(QDialog):
         dlg = CustomMessageBox(parent, title, message, icon_type="question", show_cancel=True)
         result = dlg.exec()
         return CustomMessageBox.Yes if result == QDialog.Accepted else CustomMessageBox.No
+
+    @staticmethod
+    def file_or_folder(parent, title, message):
+        """ファイルかフォルダかを選択させる"""
+        dlg = FileOrFolderDialog(parent, title, message)
+        return dlg.exec()
+
+    # QMessageBoxとの互換性のためのフラグ
+    Yes = 16384
+    No = 65536
+
+class FileOrFolderDialog(QDialog):
+    """ファイルかフォルダかを選択させるための専用ダイアログ"""
+    FILE = 10
+    FOLDER = 20
+
+    def __init__(self, parent, title, message):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setModal(True)
+        
+        outer_layout = QVBoxLayout(self)
+        outer_layout.setContentsMargins(5, 5, 5, 5)
+        
+        self.container = QFrame()
+        self.container.setObjectName("container")
+        self.container.setStyleSheet("""
+            #container {
+                background-color: #f4f9ff;
+                border: 2px solid #b6d4fe;
+                border-radius: 12px;
+            }
+            QLabel { color: #082a5c; font-family: 'Segoe UI', 'Meiryo'; font-size: 14px; border: none; font-weight: bold; }
+            QPushButton {
+                background-color: #e7f1ff;
+                color: #004085;
+                border: 1px solid #b6d4fe;
+                border-radius: 6px;
+                padding: 10px 20px;
+                font-size: 13px;
+                font-weight: bold;
+                min-width: 100px;
+            }
+            QPushButton:hover { background-color: #cfe2ff; border-color: #888888; }
+            QPushButton:pressed { background-color: #bacbe6; }
+            #btn_cancel { background-color: #f8f9fa; border: 1px solid #ced4da; color: #495057; }
+            #btn_cancel:hover { background-color: #e2e6ea; }
+        """)
+        
+        layout = QVBoxLayout(self.container)
+        layout.setContentsMargins(25, 20, 25, 25)
+        layout.setSpacing(15)
+        
+        lbl_title = QLabel(title)
+        lbl_title.setStyleSheet("font-size: 13px; color: #007bff; font-weight: bold; text-transform: uppercase;")
+        layout.addWidget(lbl_title)
+        
+        lbl_message = QLabel(message)
+        lbl_message.setWordWrap(True)
+        lbl_message.setAlignment(Qt.AlignCenter)
+        layout.addWidget(lbl_message)
+        
+        btn_layout = QHBoxLayout()
+        btn_layout.setSpacing(15)
+        
+        self.btn_file = QPushButton("ファイルを指定")
+        self.btn_file.clicked.connect(lambda: self.done(self.FILE))
+        
+        self.btn_folder = QPushButton("フォルダを指定")
+        self.btn_folder.clicked.connect(lambda: self.done(self.FOLDER))
+        
+        self.btn_cancel = QPushButton("キャンセル")
+        self.btn_cancel.setObjectName("btn_cancel")
+        self.btn_cancel.clicked.connect(self.reject)
+        
+        btn_layout.addWidget(self.btn_file)
+        btn_layout.addWidget(self.btn_folder)
+        btn_layout.addWidget(self.btn_cancel)
+        
+        layout.addLayout(btn_layout)
+        outer_layout.addWidget(self.container)
 
 # 他プロジェクトでQMessageBoxとして利用できるようにエイリアスを用意
 QMessageBox = CustomMessageBox

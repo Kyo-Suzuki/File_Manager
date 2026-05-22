@@ -7,7 +7,8 @@ from datetime import datetime
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, 
                              QFileDialog, QTextEdit, QPlainTextEdit,
-                             QGroupBox, QListWidget, QListWidgetItem)
+                             QGroupBox, QListWidget, QListWidgetItem,
+                             QListView, QTreeView, QAbstractItemView)
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QFont
 from custom_dialog import QMessageBox
@@ -545,26 +546,82 @@ class TripleStagePatchManager(QMainWindow):
             self.reload_recipes_list()
 
     def browse_arg1_files(self):
-        """引数1用のファイルを複数選択し、カンマ区切りで入力欄にフィルする"""
+        """引数1用に対象を選択（ファイルかフォルダかを問い、複数選択可）"""
+        from custom_dialog import FileOrFolderDialog
+        
+        # 1. ファイルかフォルダかを選択させる
+        choice = QMessageBox.file_or_folder(self, "対象選択", "選択する対象の種類を選んでください。\n（複数選択が可能です）")
+        
+        if choice == -1: # キャンセル
+            return
+            
         start_dir = self.get_resolve_start_dir(1)
-        files, _ = QFileDialog.getOpenFileNames(self, "引数 1 用のファイル選択（複数選択可）", start_dir)
-        if files:
-            normalized_paths = [os.path.normpath(f) for f in files]
+        selected_paths = []
+
+        if choice == FileOrFolderDialog.FILE:
+            # ファイル複数選択
+            files, _ = QFileDialog.getOpenFileNames(self, "ファイル選択（複数選択可）", start_dir)
+            if files:
+                selected_paths = files
+        
+        elif choice == FileOrFolderDialog.FOLDER:
+            # フォルダ複数選択 (QFileDialogをカスタマイズして実現)
+            dialog = QFileDialog(self)
+            dialog.setWindowTitle("フォルダ選択（複数選択可）")
+            dialog.setDirectory(start_dir)
+            dialog.setFileMode(QFileDialog.Directory)
+            dialog.setOption(QFileDialog.ShowDirsOnly, True)
+            dialog.setOption(QFileDialog.DontUseNativeDialog, True) # 複数フォルダ選択には非ネイティブが必要
+            
+            # 複数選択を有効にするためのハック
+            list_view = dialog.findChild(QListView, "listView")
+            if list_view:
+                list_view.setSelectionMode(QAbstractItemView.ExtendedSelection)
+            tree_view = dialog.findChild(QTreeView)
+            if tree_view:
+                tree_view.setSelectionMode(QAbstractItemView.ExtendedSelection)
+                
+            if dialog.exec():
+                selected_paths = dialog.selectedFiles()
+
+        if selected_paths:
+            normalized_paths = [os.path.normpath(p) for p in selected_paths]
+            # 既存の入力がある場合はカンマで連結、なければ上書き
             self.txt_arg1.setText(",".join(normalized_paths))
 
     def browse_arg2_file(self):
-        """引数2用のファイルを単一選択し、入力欄にフィルする"""
+        """引数2用に対象を選択（ファイルかフォルダかを問う、単一選択）"""
+        from custom_dialog import FileOrFolderDialog
+        choice = QMessageBox.file_or_folder(self, "対象選択", "選択する対象の種類を選んでください。")
+        
+        if choice == -1: return
+        
         start_dir = self.get_resolve_start_dir(2)
-        file_path, _ = QFileDialog.getOpenFileName(self, "引数 2 用のファイル選択", start_dir)
-        if file_path:
-            self.txt_arg2.setText(os.path.normpath(file_path))
+        if choice == FileOrFolderDialog.FILE:
+            file_path, _ = QFileDialog.getOpenFileName(self, "引数 2 用のファイル選択", start_dir)
+            if file_path:
+                self.txt_arg2.setText(os.path.normpath(file_path))
+        elif choice == FileOrFolderDialog.FOLDER:
+            dir_path = QFileDialog.getExistingDirectory(self, "引数 2 用のフォルダ選択", start_dir)
+            if dir_path:
+                self.txt_arg2.setText(os.path.normpath(dir_path))
 
     def browse_arg3_file(self):
-        """引数3用のファイルを単一選択し、入力欄にフィルする"""
+        """引数3用に対象を選択（ファイルかフォルダかを問う、単一選択）"""
+        from custom_dialog import FileOrFolderDialog
+        choice = QMessageBox.file_or_folder(self, "対象選択", "選択する対象の種類を選んでください。")
+        
+        if choice == -1: return
+        
         start_dir = self.get_resolve_start_dir(3)
-        file_path, _ = QFileDialog.getOpenFileName(self, "引数 3 用のファイル選択", start_dir)
-        if file_path:
-            self.txt_arg3.setText(os.path.normpath(file_path))
+        if choice == FileOrFolderDialog.FILE:
+            file_path, _ = QFileDialog.getOpenFileName(self, "引数 3 用のファイル選択", start_dir)
+            if file_path:
+                self.txt_arg3.setText(os.path.normpath(file_path))
+        elif choice == FileOrFolderDialog.FOLDER:
+            dir_path = QFileDialog.getExistingDirectory(self, "引数 3 用のフォルダ選択", start_dir)
+            if dir_path:
+                self.txt_arg3.setText(os.path.normpath(dir_path))
 
     def reload_recipes_list(self):
         self.lst_recipes.clear()
