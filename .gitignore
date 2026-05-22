@@ -4,6 +4,6 @@
 __pycache__/
 
 # その他の除外ファイル
-/test
+/test*
 /Recipe
 settings.json
