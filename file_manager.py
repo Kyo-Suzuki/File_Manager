@@ -565,24 +565,19 @@ class TripleStagePatchManager(QMainWindow):
                 selected_paths = files
         
         elif choice == FileOrFolderDialog.FOLDER:
-            # フォルダ複数選択 (QFileDialogをカスタマイズして実現)
-            dialog = QFileDialog(self)
-            dialog.setWindowTitle("フォルダ選択（複数選択可）")
-            dialog.setDirectory(start_dir)
-            dialog.setFileMode(QFileDialog.Directory)
-            dialog.setOption(QFileDialog.ShowDirsOnly, True)
-            dialog.setOption(QFileDialog.DontUseNativeDialog, True) # 複数フォルダ選択には非ネイティブが必要
-            
-            # 複数選択を有効にするためのハック
-            list_view = dialog.findChild(QListView, "listView")
-            if list_view:
-                list_view.setSelectionMode(QAbstractItemView.ExtendedSelection)
-            tree_view = dialog.findChild(QTreeView)
-            if tree_view:
-                tree_view.setSelectionMode(QAbstractItemView.ExtendedSelection)
-                
-            if dialog.exec():
-                selected_paths = dialog.selectedFiles()
+            # 以前は複数選択のために非ネイティブを使用していましたが、UIが特殊になるためOS標準に統一します
+            dir_path = QFileDialog.getExistingDirectory(self, "フォルダ選択", start_dir)
+            if dir_path:
+                normalized = os.path.normpath(dir_path)
+                current = self.txt_arg1.text().strip()
+                if current:
+                    # すでにパスがある場合はカンマで追加
+                    paths = [p.strip() for p in current.split(",")]
+                    if normalized not in paths:
+                        self.txt_arg1.setText(current + "," + normalized)
+                else:
+                    self.txt_arg1.setText(normalized)
+            return # 下部の selected_paths 処理は行わない
 
         if selected_paths:
             normalized_paths = [os.path.normpath(p) for p in selected_paths]
