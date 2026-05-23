@@ -542,22 +542,30 @@ class TripleStagePatchManager(QMainWindow):
                 layout.setSpacing(0)
                 args_list = entry.get("args_list", [])
                 if args_list:
-                    display_argument = ", ".join(
-                        self.format_history_argument(part)
-                        for part in args_list
-                        if str(part or "").strip()
-                    )
+                    # メイン引数を取得
+                    main_arg = self.format_history_argument(args_list[0]) if len(args_list) > 0 else ""
+                    # サブ引数を取得して結合
+                    subs = [self.format_history_argument(args_list[i]) for i in range(1, len(args_list)) if str(args_list[i] or "").strip()]
+                    
+                    if not main_arg.strip():
+                        display_text = "引数なし"
+                    else:
+                        display_text = main_arg
+                        if subs:
+                            display_text += f" ({', '.join(subs)})"
                 else:
                     raw_argument = str(entry.get("argument") or "")
-                    display_argument = ", ".join(
-                        self.format_history_argument(part)
-                        for part in raw_argument.split(",")
-                    ) if raw_argument else ""
+                    parts = [p.strip() for p in raw_argument.split(",") if p.strip()]
+                    if not parts:
+                        display_text = "引数なし"
+                    else:
+                        main_arg = self.format_history_argument(parts[0])
+                        subs = [self.format_history_argument(p) for p in parts[1:]]
+                        display_text = main_arg
+                        if subs:
+                            display_text += f" ({', '.join(subs)})"
                 
-                if not display_argument.strip():
-                    display_argument = "引数なし"
-                
-                lbl_arg = QLabel(display_argument)
+                lbl_arg = QLabel(display_text)
                 lbl_arg.setStyleSheet("font-weight: bold;")
                 lbl_target = QLabel(f"場所: {entry.get('target_root')}")
                 lbl_target.setStyleSheet("font-size: 10px; color: #007bff;")
