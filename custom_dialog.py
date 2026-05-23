@@ -8,8 +8,8 @@ PySide6用の完全無音・極上モダンライトモード独自ダイアロ�
 
 import sys
 from PySide6.QtWidgets import (QApplication, QDialog, QVBoxLayout, QHBoxLayout, 
-                             QLabel, QPushButton, QFrame, QWidget)
-from PySide6.QtCore import Qt, QSize
+                             QLabel, QPushButton, QFrame, QWidget, QGraphicsOpacityEffect)
+from PySide6.QtCore import Qt, QSize, QPropertyAnimation, QEasingCurve, QPoint
 
 class CustomMessageBox(QDialog):
     Yes = 1
@@ -24,8 +24,12 @@ class CustomMessageBox(QDialog):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.resize(380, 180)
+
+        # アニメーション用の不透明度エフェクト
+        self.opacity_effect = QGraphicsOpacityEffect(self)
+        self.setGraphicsEffect(self.opacity_effect)
         
-        # ダイアログのタイプ別配色（薄赤 / 薄青）
+        # --- (配色ロジックは変更なし) ---
         if icon_type in ["warning", "critical"]:
             # 薄赤 (Light Red) テーマ
             bg_color = "#fff8f8"
@@ -139,6 +143,28 @@ class CustomMessageBox(QDialog):
         layout.addLayout(btn_layout)
         outer_layout.addWidget(self.container)
         
+    def showEvent(self, event):
+        """表示時にフェードインとスライドのアニメーションを実行"""
+        super().showEvent(event)
+        
+        # 1. フェードインアニメーション
+        self.fade_anim = QPropertyAnimation(self.opacity_effect, b"opacity")
+        self.fade_anim.setDuration(350)
+        self.fade_anim.setStartValue(0)
+        self.fade_anim.setEndValue(1)
+        self.fade_anim.setEasingCurve(QEasingCurve.OutCubic)
+        
+        # 2. スライドアップアニメーション
+        self.pos_anim = QPropertyAnimation(self, b"pos")
+        self.pos_anim.setDuration(400)
+        curr_pos = self.pos()
+        self.pos_anim.setStartValue(QPoint(curr_pos.x(), curr_pos.y() + 15))
+        self.pos_anim.setEndValue(curr_pos)
+        self.pos_anim.setEasingCurve(QEasingCurve.OutCubic)
+        
+        self.fade_anim.start()
+        self.pos_anim.start()
+
     @staticmethod
     def information(parent, title, message):
         dlg = CustomMessageBox(parent, title, message, icon_type="info")
@@ -182,6 +208,10 @@ class FileOrFolderDialog(QDialog):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setModal(True)
+        
+        # アニメーション用の不透明度エフェクト
+        self.opacity_effect = QGraphicsOpacityEffect(self)
+        self.setGraphicsEffect(self.opacity_effect)
         
         outer_layout = QVBoxLayout(self)
         outer_layout.setContentsMargins(5, 5, 5, 5)
@@ -243,6 +273,25 @@ class FileOrFolderDialog(QDialog):
         
         layout.addLayout(btn_layout)
         outer_layout.addWidget(self.container)
+
+    def showEvent(self, event):
+        """表示時にフェードインとスライドのアニメーションを実行"""
+        super().showEvent(event)
+        self.fade_anim = QPropertyAnimation(self.opacity_effect, b"opacity")
+        self.fade_anim.setDuration(350)
+        self.fade_anim.setStartValue(0)
+        self.fade_anim.setEndValue(1)
+        self.fade_anim.setEasingCurve(QEasingCurve.OutCubic)
+        
+        self.pos_anim = QPropertyAnimation(self, b"pos")
+        self.pos_anim.setDuration(400)
+        curr_pos = self.pos()
+        self.pos_anim.setStartValue(QPoint(curr_pos.x(), curr_pos.y() + 15))
+        self.pos_anim.setEndValue(curr_pos)
+        self.pos_anim.setEasingCurve(QEasingCurve.OutCubic)
+        
+        self.fade_anim.start()
+        self.pos_anim.start()
 
 # 他プロジェクトでQMessageBoxとして利用できるようにエイリアスを用意
 QMessageBox = CustomMessageBox
