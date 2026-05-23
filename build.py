@@ -81,7 +81,7 @@ def build():
         # f'--icon={vicon_abs}',
         f'--add-data={vjson_abs};.',
         f'--version-file={vinfo_abs}',
-        '--distpath=dist',
+        '--distpath=dist/File_Manager',
         '--specpath=build',
         '--workpath=build',
         '--name=File_Manager',
@@ -98,15 +98,16 @@ def build():
     try:
         subprocess.run(cmd, check=True)
         
-        # Recipe フォルダのコピー (exeと同じ階層に配置)
+        # Recipe フォルダのコピー (exeと同じ階層である dist/File_Manager に配置)
         if os.path.exists('Recipe'):
-            dist_recipe = os.path.join('dist', 'Recipe')
+            dist_dir = os.path.join('dist', 'File_Manager')
+            dist_recipe = os.path.join(dist_dir, 'Recipe')
             if os.path.exists(dist_recipe):
                 shutil.rmtree(dist_recipe)
             shutil.copytree('Recipe', dist_recipe)
             print(f"Copied 'Recipe' folder to {dist_recipe}")
 
-        print("\nBuild successful! Check the 'dist' folder.")
+        print("\nBuild successful! Check the 'dist/File_Manager' folder.")
     except subprocess.CalledProcessError:
         print("\nBuild failed. Make sure pyinstaller is installed.")
 
