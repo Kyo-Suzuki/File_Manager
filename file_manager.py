@@ -136,7 +136,8 @@ class TripleStagePatchManager(QMainWindow):
             QListWidget::item:hover { background-color: #e2e8f0; border-radius: 6px; }
         """)
         self.lst_history.setSpacing(4)
-        self.lst_history.itemClicked.connect(self.on_history_selected)
+        self.lst_history.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.lst_history.itemSelectionChanged.connect(self.on_history_selected)
         history_vbox.addWidget(self.lst_history)
         lists_layout.addLayout(history_vbox, 2)
         recipe_nav_layout.addLayout(lists_layout)
@@ -456,9 +457,12 @@ class TripleStagePatchManager(QMainWindow):
         self.txt_desc.setVisible(vis)
         self.btn_toggle_desc.setText("▼ 折りたたむ" if vis else "▶ レシピ説明を表示")
 
-    def on_history_selected(self, item):
-        """履歴アイテムがクリックされた際、その時の引数セットを入力欄に復元する"""
-        history_id = item.data(Qt.UserRole)
+    def on_history_selected(self):
+        """履歴アイテムの選択状態が変わった際、引数セットを入力欄に復元またはマージする"""
+        items = self.lst_history.selectedItems()
+        if not items:
+            return
+
         selected_recipes = self.lst_recipes.selectedItems()
         if not selected_recipes or not os.path.exists(self.master_meta_file):
             return
@@ -468,15 +472,34 @@ class TripleStagePatchManager(QMainWindow):
                 name = json.load(f).get("recipe_name")
             with open(self.master_meta_file, "r", encoding="utf-8") as f:
                 history = json.load(f).get("recipes", {}).get(name, {}).get("history", {})
+
+            if len(items) == 1:
+                # 単一選択: 全引数を復元
+                history_id = items[0].data(Qt.UserRole)
                 entry = history.get(history_id)
-            
-            if entry and "args_list" in entry:
-                args = entry["args_list"]
-                if len(args) >= 1: self.txt_arg1.setText(args[0])
-                if len(args) >= 2: self.txt_arg2.setText(args[1])
-                if len(args) >= 3: self.txt_arg3.setText(args[2])
-                self.log(f"履歴 {history_id} から引数を復元しました。")
-        except Exception: pass
+                if entry and "args_list" in entry:
+                    args = entry["args_list"]
+                    if len(args) >= 1: self.txt_arg1.setText(args[0])
+                    if len(args) >= 2: self.txt_arg2.setText(args[1])
+                    if len(args) >= 3: self.txt_arg3.setText(args[2])
+                    self.log(f"履歴 {history_id} から引数を復元しました。")
+            else:
+                # 複数選択: メイン引数のみマージ、サブはクリア
+                main_args = []
+                for it in items:
+                    h_id = it.data(Qt.UserRole)
+                    ent = history.get(h_id)
+                    if ent and "args_list" in ent and len(ent["args_list"]) >= 1:
+                        val = ent["args_list"][0].strip()
+                        if val and val not in main_args:
+                            main_args.append(val)
+                
+                self.txt_arg1.setText(",".join(main_args))
+                self.txt_arg2.clear()
+                self.txt_arg3.clear()
+                self.log(f"複数履歴（{len(items)}件）からメイン引数をマージしました。")
+        except Exception as e:
+            self.log(f"履歴復元エラー: {str(e)}")
 
     def reload_history_list(self):
         self.lst_history.clear()
@@ -991,21 +1014,32 @@ class TripleStagePatchManager(QMainWindow):
         if not sel:
             QMessageBox.warning(self, "選択なし", "戻したい履歴をリストから選択してください。")
             return
-        h_id = sel[0].data(Qt.UserRole)
-        with open(self.lst_recipes.selectedItems()[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
+            
+        selected_recipes = self.lst_recipes.selectedItems()
+        if not selected_recipes:
+            return
+            
+        with open(selected_recipes[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
             name = json.load(f).get("recipe_name")
+            
         try:
             with open(self.master_meta_file, "r", encoding="utf-8") as f:
                 master = json.load(f)
-            restored = self.restore_history_entry(master, name, h_id)
-            if not restored:
-                return
-            metadata_deleted = self.save_master_metadata(master)
-            if metadata_deleted:
-                self.log("➔ 履歴がすべて復元されたため、管理メタデータを自動消去しました。")
-            self.reload_history_list()
-            QApplication.processEvents()
-            QMessageBox.information(self, "完了", "パッチを取り消しました。")
+            
+            success_count = 0
+            # 複数選択されている場合を考慮してループで処理
+            for item in sel:
+                h_id = item.data(Qt.UserRole)
+                if self.restore_history_entry(master, name, h_id):
+                    success_count += 1
+            
+            if success_count > 0:
+                metadata_deleted = self.save_master_metadata(master)
+                if metadata_deleted:
+                    self.log("➔ 履歴がすべて復元されたため、管理メタデータを自動消去しました。")
+                self.reload_history_list()
+                QApplication.processEvents()
+                QMessageBox.information(self, "完了", f"{success_count}件のパッチを取り消しました。")
         except Exception as e:
             self.log(f"❌ 復元失敗: {str(e)}")
             QMessageBox.critical(self, "エラー", str(e))
