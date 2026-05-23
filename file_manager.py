@@ -38,6 +38,9 @@ def app_path(relative_path):
 class TripleStagePatchManager(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.TARGET_SELECT_CANCEL = 0
+        self.TARGET_SELECT_FILE = 10
+        self.TARGET_SELECT_FOLDER = 20
         
         # アイコンの設定
         icon_path = resource_path("icon/app_icon.png")
@@ -307,15 +310,29 @@ class TripleStagePatchManager(QMainWindow):
             self.save_settings()
             self.reload_recipes_list()
 
+    def select_target_type(self):
+        return QMessageBox.select(
+            self,
+            "対象選択",
+            "選択する対象の種類を選んでください。",
+            buttons=[
+                (self.TARGET_SELECT_FILE, "ファイルを選ぶ"),
+                (self.TARGET_SELECT_FOLDER, "フォルダを選ぶ"),
+            ],
+            cancel_button=(self.TARGET_SELECT_CANCEL, "キャンセル"),
+        )
+
     def browse_arg1_files(self):
-        from custom_dialog import FileOrFolderDialog
-        choice = QMessageBox.file_or_folder(self, "対象選択", "選択する対象の種類を選んでください。")
-        if choice == -1: return
+        choice = self.select_target_type()
+        if choice == self.TARGET_SELECT_CANCEL:
+            return
+
         start_dir = self.get_resolve_start_dir(1)
-        if choice == FileOrFolderDialog.FILE:
+        if choice == self.TARGET_SELECT_FILE:
             files, _ = QFileDialog.getOpenFileNames(self, "ファイル選択", start_dir)
-            if files: self.txt_arg1.setText(",".join([os.path.normpath(p) for p in files]))
-        elif choice == FileOrFolderDialog.FOLDER:
+            if files:
+                self.txt_arg1.setText(",".join([os.path.normpath(p) for p in files]))
+        elif choice == self.TARGET_SELECT_FOLDER:
             dir_path = QFileDialog.getExistingDirectory(self, "フォルダ選択", start_dir)
             if dir_path:
                 normalized = os.path.normpath(dir_path)
@@ -323,28 +340,34 @@ class TripleStagePatchManager(QMainWindow):
                 self.txt_arg1.setText(f"{current},{normalized}" if current else normalized)
 
     def browse_arg2_file(self):
-        from custom_dialog import FileOrFolderDialog
-        choice = QMessageBox.file_or_folder(self, "対象選択", "選択する対象の種類を選んでください。")
-        if choice == -1: return
+        choice = self.select_target_type()
+        if choice == self.TARGET_SELECT_CANCEL:
+            return
+
         start_dir = self.get_resolve_start_dir(2)
-        if choice == FileOrFolderDialog.FILE:
-            f, _ = QFileDialog.getOpenFileName(self, "ファイル選択", start_dir)
-            if f: self.txt_arg2.setText(os.path.normpath(f))
-        elif choice == FileOrFolderDialog.FOLDER:
-            d = QFileDialog.getExistingDirectory(self, "フォルダ選択", start_dir)
-            if d: self.txt_arg2.setText(os.path.normpath(d))
+        if choice == self.TARGET_SELECT_FILE:
+            file_path, _ = QFileDialog.getOpenFileName(self, "ファイル選択", start_dir)
+            if file_path:
+                self.txt_arg2.setText(os.path.normpath(file_path))
+        elif choice == self.TARGET_SELECT_FOLDER:
+            dir_path = QFileDialog.getExistingDirectory(self, "フォルダ選択", start_dir)
+            if dir_path:
+                self.txt_arg2.setText(os.path.normpath(dir_path))
 
     def browse_arg3_file(self):
-        from custom_dialog import FileOrFolderDialog
-        choice = QMessageBox.file_or_folder(self, "対象選択", "選択する対象の種類を選んでください。")
-        if choice == -1: return
+        choice = self.select_target_type()
+        if choice == self.TARGET_SELECT_CANCEL:
+            return
+
         start_dir = self.get_resolve_start_dir(3)
-        if choice == FileOrFolderDialog.FILE:
-            f, _ = QFileDialog.getOpenFileName(self, "ファイル選択", start_dir)
-            if f: self.txt_arg3.setText(os.path.normpath(f))
-        elif choice == FileOrFolderDialog.FOLDER:
-            d = QFileDialog.getExistingDirectory(self, "フォルダ選択", start_dir)
-            if d: self.txt_arg3.setText(os.path.normpath(d))
+        if choice == self.TARGET_SELECT_FILE:
+            file_path, _ = QFileDialog.getOpenFileName(self, "ファイル選択", start_dir)
+            if file_path:
+                self.txt_arg3.setText(os.path.normpath(file_path))
+        elif choice == self.TARGET_SELECT_FOLDER:
+            dir_path = QFileDialog.getExistingDirectory(self, "フォルダ選択", start_dir)
+            if dir_path:
+                self.txt_arg3.setText(os.path.normpath(dir_path))
 
     def reload_recipes_list(self):
         self.lst_recipes.clear()
