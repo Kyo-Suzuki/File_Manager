@@ -58,7 +58,7 @@ cmd = [
 
 ### 注意点
 - **形式**: Windows のビルドでは必ず `.ico` 形式を指定してください。
-- **リソース**: アプリ内（GUI等）でアイコンを表示する場合は、必ず `app_path("icon/app_icon.png")` を使用してパスを解決してください。
+- **リソース**: アプリ内（GUI等）でアイコンを表示する場合は、必ず `resource_path("icon/app_icon.png")` を使用してパスを解決してください。また、`build.py` でアイコンフォルダを `--add-data` に含める必要があります。
 
 ---
 
@@ -67,7 +67,8 @@ cmd = [
 PyInstallerをラップし、以下の機能を提供します：
 - `version.json` からWindows用の `version_info.txt` を自動生成。
 - 中間ファイルを `build/` ディレクトリに集約。
-- ビルド後の成果物（exe）と同じ階層に外部フォルダを自動コピー。
+- アイコンフォルダや `version.json` を実行ファイル内部に同梱 (`--add-data`)。
+- ビルド後の成果物（exe）と同じ階層に外部フォルダ（Recipe等）を自動コピー。
 
 ### 推奨コードテンプレート
 
@@ -120,11 +121,15 @@ def build():
 
     vinfo_abs = os.path.abspath(os.path.join('build', 'version_info.txt'))
     vjson_abs = os.path.abspath('version.json')
+    vicon_abs = os.path.abspath(os.path.join('icon', 'app_icon.ico'))
+    vicon_dir_abs = os.path.abspath('icon')
     
     cmd = [
         sys.executable, '-m', 'PyInstaller',
         '--onefile', '--windowed', '--clean',
+        f'--icon={vicon_abs}',
         f'--add-data={vjson_abs};.',
+        f'--add-data={vicon_dir_abs};icon',
         f'--version-file={vinfo_abs}',
         '--distpath=dist', '--specpath=build', '--workpath=build',
         '--name=Your_App_Name',
@@ -149,24 +154,34 @@ if __name__ == '__main__':
 
 ---
 
-## 5. アプリ本体でのパス解決 (`app_path`)
+## 5. アプリ本体でのパス解決 (`resource_path` と `app_path`)
 
-実行ファイル化されると、`__file__` のパスが一時ディレクトリを指すようになるため、以下の関数を使用してパスを解決します。
+実行ファイル（特に `--onefile`）化されると、同梱されたファイルは一時ディレクトリに展開されます。内部ファイルと外部ファイルを使い分ける必要があります。
 
 ```python
+def resource_path(relative_path):
+    """ビルド時に内部に同梱されたリソース（一時フォルダ）のパスを返します。"""
+    if getattr(sys, 'frozen', False):
+        # exe内部に同梱されたファイルの展開先
+        base_path = sys._MEIPASS
+    else:
+        base_path = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_path, relative_path)
+
 def app_path(relative_path):
-    """実行ファイル（.exe）と同じ階層の外部ファイルからパスを取得します。"""
+    """実行ファイル（.exe）と同じ階層の外部ファイルのパスを返します。"""
     if getattr(sys, 'frozen', False):
         # exe実行時：exeのあるディレクトリ
         base_path = os.path.dirname(sys.executable)
     else:
-        # スクリプト実行時：スクリプトのあるディレクトリ
         base_path = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(base_path, relative_path)
 
 # 使用例
-settings_path = app_path("settings.json")
-version_path = app_path("version.json")
+icon_path = resource_path("icon/app_icon.png") # 同梱リソース
+version_path = resource_path("version.json")   # 同梱リソース
+settings_path = app_path("settings.json")      # 外部ファイル（ユーザー設定等）
+recipe_path = app_path("Recipe")               # 外部フォルダ
 ```
 
 ## 6. ビルド実行

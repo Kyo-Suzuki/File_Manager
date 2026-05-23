@@ -13,8 +13,16 @@ from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QFont, QIcon
 from custom_dialog import QMessageBox
 
+def resource_path(relative_path):
+    """ビルド時に内部に同梱されたリソースのパスを返します。"""
+    if getattr(sys, 'frozen', False):
+        base_path = sys._MEIPASS
+    else:
+        base_path = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_path, relative_path)
+
 def app_path(relative_path):
-    """実行ファイル（.exe）と同じ階層の外部ファイルからパスを取得します。"""
+    """実行ファイル（.exe）と同じ階層の外部ファイルのパスを返します。"""
     if getattr(sys, 'frozen', False):
         base_path = os.path.dirname(sys.executable)
     else:
@@ -26,12 +34,14 @@ class TripleStagePatchManager(QMainWindow):
         super().__init__()
         
         # アイコンの設定
-        self.setWindowIcon(QIcon(app_path("icon/app_icon.png")))
+        icon_path = resource_path("icon/app_icon.png")
+        if os.path.exists(icon_path):
+            self.setWindowIcon(QIcon(icon_path))
 
         # バージョン情報の読み込み
         self.VERSION = ""
         try:
-            with open(app_path("version.json"), "r", encoding="utf-8") as f:
+            with open(resource_path("version.json"), "r", encoding="utf-8") as f:
                 data = json.load(f)
                 self.VERSION = data.get("version", "")
         except Exception:

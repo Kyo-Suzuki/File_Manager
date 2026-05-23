@@ -74,6 +74,7 @@ def build():
     # アイコンがある場合は有効にしてください
     # アイコンの設定
     vicon_abs = os.path.abspath(os.path.join('icon', 'app_icon.ico'))
+    vicon_dir_abs = os.path.abspath('icon')
 
     cmd = [
         sys.executable, '-m', 'PyInstaller',
@@ -81,6 +82,7 @@ def build():
         '--windowed',
         f'--icon={vicon_abs}',
         f'--add-data={vjson_abs};.',
+        f'--add-data={vicon_dir_abs};icon',
         f'--version-file={vinfo_abs}',
         '--distpath=dist/File_Manager',
         '--specpath=build',
