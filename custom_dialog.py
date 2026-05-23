@@ -251,14 +251,14 @@ QMessageBox = CustomMessageBox
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     
-    # 1. 完了通知のテスト（薄青）
-    QMessageBox.information(None, "パッチエンジン", "パッチの適用が正常に完了しました。(消音)")
+    # 1. 情報通知のテスト（薄青）
+    QMessageBox.information(None, "通知", "処理が正常に完了しました。")
     
-    # 2. 確認画面のテスト（薄青）
-    ans = QMessageBox.question(None, "ロールバック確認", "すべての変更を破棄して初期状態に戻しますか？")
+    # 2. 確認ダイアログのテスト（薄青）
+    ans = QMessageBox.question(None, "確認", "続行しますか？")
     if ans == QMessageBox.Yes:
         # 3. 警告のテスト（薄赤）
-        QMessageBox.warning(None, "初期化処理", "復元処理を開始します。")
+        QMessageBox.warning(None, "警告", "重要な処理を開始します。")
     else:
         # 4. エラーのテスト（薄赤）
-        QMessageBox.critical(None, "エラー", "処理はキャンセルされました。")
+        QMessageBox.critical(None, "エラー", "処理がキャンセルされました。")
