@@ -72,7 +72,8 @@ def build():
     vjson_abs = os.path.abspath('version.json')
     
     # アイコンがある場合は有効にしてください
-    vicon_abs = os.path.abspath(os.path.join('Asset', 'app_icon.ico'))
+    # アイコンの設定
+    vicon_abs = os.path.abspath(os.path.join('icon', 'app_icon.ico'))
 
     cmd = [
         sys.executable, '-m', 'PyInstaller',

@@ -6,9 +6,7 @@ def convert():
     src_path = r"[LOCAL_PATH]\02_DATA\41_Script_Projects\02_python\File_Manager\icon\icon_file_manager.png"
     
     # 保存先
-    icon_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon")
-    if not os.path.exists(icon_dir):
-        os.makedirs(icon_dir)
+    icon_dir = os.path.dirname(os.path.abspath(__file__))
         
     png_path = os.path.join(icon_dir, "app_icon.png")
     ico_path = os.path.join(icon_dir, "app_icon.ico")
