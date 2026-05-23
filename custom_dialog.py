@@ -8,7 +8,8 @@ PySide6用の完全無音・極上モダンライトモード独自ダイアロ�
 
 import sys
 from PySide6.QtWidgets import (QApplication, QDialog, QVBoxLayout, QHBoxLayout, 
-                             QLabel, QPushButton, QFrame, QWidget, QGraphicsOpacityEffect)
+                             QLabel, QPushButton, QFrame, QWidget, QGraphicsOpacityEffect,
+                             QGraphicsDropShadowEffect)
 from PySide6.QtCore import Qt, QSize, QPropertyAnimation, QEasingCurve, QPoint
 
 class CustomMessageBox(QDialog):
@@ -24,10 +25,7 @@ class CustomMessageBox(QDialog):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.resize(380, 180)
-
-        # アニメーション用の不透明度エフェクト
-        self.opacity_effect = QGraphicsOpacityEffect(self)
-        self.setGraphicsEffect(self.opacity_effect)
+        self.setWindowOpacity(0) # 初期状態を透明に
         
         # --- (配色ロジックは変更なし) ---
         if icon_type in ["warning", "critical"]:
@@ -53,13 +51,23 @@ class CustomMessageBox(QDialog):
             lbl_color = "#082a5c"
             title_color = "#007bff"
 
-        # 外側レイアウト（余白を0にしてインナーコンテナをフィットさせる）
+        # 外側レイアウト（影を表示するために余白を確保）
         outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(0, 0, 0, 0)
+        outer_layout.setContentsMargins(15, 15, 15, 15)
 
         # メインコンテナウィジェット
         self.container = QWidget()
         self.container.setObjectName("container")
+
+        # ドロップシャドウ効果の追加
+        self.shadow = QGraphicsDropShadowEffect(self)
+        self.shadow.setBlurRadius(20)
+        self.shadow.setColor(Qt.black)
+        self.shadow.setXOffset(0)
+        self.shadow.setYOffset(4)
+        from PySide6.QtGui import QColor
+        self.shadow.setColor(QColor(0, 0, 0, 80)) # 薄い影
+        self.container.setGraphicsEffect(self.shadow)
         
         # コンテナ側に角丸とボーダーを適用（これで四角いはみ出しが100%消えます）
         self.container.setStyleSheet(f"""
@@ -147,8 +155,8 @@ class CustomMessageBox(QDialog):
         """表示時にフェードインとスライドのアニメーションを実行"""
         super().showEvent(event)
         
-        # 1. フェードインアニメーション
-        self.fade_anim = QPropertyAnimation(self.opacity_effect, b"opacity")
+        # 1. フェードインアニメーション（ウィンドウ全体の不透明度を操作）
+        self.fade_anim = QPropertyAnimation(self, b"windowOpacity")
         self.fade_anim.setDuration(350)
         self.fade_anim.setStartValue(0)
         self.fade_anim.setEndValue(1)
@@ -208,16 +216,22 @@ class FileOrFolderDialog(QDialog):
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setModal(True)
-        
-        # アニメーション用の不透明度エフェクト
-        self.opacity_effect = QGraphicsOpacityEffect(self)
-        self.setGraphicsEffect(self.opacity_effect)
+        self.setWindowOpacity(0) # 初期状態を透明に
         
         outer_layout = QVBoxLayout(self)
-        outer_layout.setContentsMargins(5, 5, 5, 5)
+        outer_layout.setContentsMargins(15, 15, 15, 15)
         
         self.container = QFrame()
         self.container.setObjectName("container")
+
+        # ドロップシャドウ効果の追加
+        self.shadow = QGraphicsDropShadowEffect(self)
+        self.shadow.setBlurRadius(20)
+        from PySide6.QtGui import QColor
+        self.shadow.setColor(QColor(0, 0, 0, 80)) # 薄い影
+        self.shadow.setXOffset(0)
+        self.shadow.setYOffset(4)
+        self.container.setGraphicsEffect(self.shadow)
         self.container.setStyleSheet("""
             #container {
                 background-color: #f4f9ff;
@@ -277,7 +291,7 @@ class FileOrFolderDialog(QDialog):
     def showEvent(self, event):
         """表示時にフェードインとスライドのアニメーションを実行"""
         super().showEvent(event)
-        self.fade_anim = QPropertyAnimation(self.opacity_effect, b"opacity")
+        self.fade_anim = QPropertyAnimation(self, b"windowOpacity")
         self.fade_anim.setDuration(350)
         self.fade_anim.setStartValue(0)
         self.fade_anim.setEndValue(1)
