@@ -130,12 +130,36 @@ class TripleStagePatchManager(QMainWindow):
         history_vbox.addWidget(QLabel("このレシピの適用履歴:"))
         self.lst_history = QListWidget()
         self.lst_history.setStyleSheet("""
-            QListWidget { background-color: #eef2f7; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; }
-            QListWidget::item { background: transparent; border: none; padding: 0px; margin: 0px; }
-            QListWidget::item:selected { background-color: #e7f1ff; border-radius: 6px; border-left: 4px solid #007bff; }
-            QListWidget::item:hover { background-color: #e2e8f0; border-radius: 6px; }
+            QListWidget { 
+                background-color: #f1f5f9; 
+                border: 1px solid #cbd5e1; 
+                border-radius: 8px; 
+                padding: 6px; 
+                outline: none; 
+            }
+            QListWidget::item { 
+                background-color: #ffffff; 
+                border: 1px solid #e2e8f0; 
+                border-left: 4px solid #cbd5e1; 
+                border-radius: 6px; 
+                margin-bottom: 6px; 
+                padding: 0px;
+            }
+            QListWidget::item:hover { 
+                background-color: #f8fafc; 
+                border-left: 4px solid #94a3b8; 
+            }
+            QListWidget::item:selected { 
+                background-color: #eff6ff; 
+                border: 1px solid #3b82f6; 
+                border-left: 4px solid #3b82f6; 
+            }
+            QListWidget::item:selected:hover {
+                background-color: #dbeafe;
+                border-left: 4px solid #2563eb;
+            }
         """)
-        self.lst_history.setSpacing(4)
+        self.lst_history.setSpacing(0)
         self.lst_history.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.lst_history.itemSelectionChanged.connect(self.on_history_selected)
         history_vbox.addWidget(self.lst_history)
@@ -512,9 +536,10 @@ class TripleStagePatchManager(QMainWindow):
                 history = json.load(f).get("recipes", {}).get(name, {}).get("history", {})
             for h_id, entry in sorted(history.items(), reverse=True):
                 widget = QWidget()
-                widget.setFixedHeight(65)
+                widget.setFixedHeight(80)
                 layout = QVBoxLayout(widget)
-                layout.setContentsMargins(10, 5, 10, 5)
+                layout.setContentsMargins(10, 4, 10, 4)
+                layout.setSpacing(0)
                 args_list = entry.get("args_list", [])
                 if args_list:
                     display_argument = ", ".join(
@@ -537,11 +562,11 @@ class TripleStagePatchManager(QMainWindow):
                 lbl_target = QLabel(f"場所: {entry.get('target_root')}")
                 lbl_target.setStyleSheet("font-size: 10px; color: #007bff;")
                 lbl_id = QLabel(h_id)
-                lbl_id.setStyleSheet("font-size: 9px; color: #888;")
+                lbl_id.setStyleSheet("font-size: 9px; color: #888; margin-top: -8px;")
                 layout.addWidget(lbl_arg); layout.addWidget(lbl_target); layout.addWidget(lbl_id)
                 item = QListWidgetItem()
                 item.setData(Qt.UserRole, h_id)
-                item.setSizeHint(QSize(200, 65))
+                item.setSizeHint(QSize(200, 80))
                 self.lst_history.addItem(item)
                 self.lst_history.setItemWidget(item, widget)
         except Exception as e:
