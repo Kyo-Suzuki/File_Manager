@@ -393,9 +393,12 @@ class TripleStagePatchManager(QMainWindow):
                 raw = f.read()
             for i, tag in enumerate(["{M}", "{S1}", "{S2}"], 1):
                 has = tag in raw
-                getattr(self, f"txt_arg{i}").setEnabled(has)
+                txt_field = getattr(self, f"txt_arg{i}")
+                if not has:
+                    txt_field.clear()
+                txt_field.setEnabled(has)
                 getattr(self, f"btn_file{i}").setEnabled(has)
-                getattr(self, f"txt_arg{i}").setPlaceholderText("入力が必要" if has else "引数なし")
+                txt_field.setPlaceholderText("入力が必要" if has else "引数なし")
             data = json.loads(raw)
             args = [self.txt_arg1.text().split(",")[0].strip(), self.txt_arg2.text().strip(), self.txt_arg3.text().strip()]
             resolved = self.replace_placeholders(data.get("target_root", ""), args)
