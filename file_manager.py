@@ -304,7 +304,10 @@ class TripleStagePatchManager(QMainWindow):
         except Exception: return fallback
 
     def browse_recipe_dir(self):
-        dir_path = QFileDialog.getExistingDirectory(self, "レシピ保存先フォルダ選択")
+        current_dir = self.txt_recipe_dir.text().strip()
+        if not current_dir or not os.path.isdir(current_dir):
+            current_dir = ""
+        dir_path = QFileDialog.getExistingDirectory(self, "レシピ保存先フォルダ選択", current_dir)
         if dir_path:
             self.txt_recipe_dir.setText(os.path.normpath(dir_path))
             self.save_settings()
