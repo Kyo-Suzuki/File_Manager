@@ -297,12 +297,12 @@ class TripleStagePatchManager(QMainWindow):
         selected = self.lst_recipes.selectedItems()
         if not selected: return fallback
         try:
-            with open(selected[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
+            with open(selected[0].data(Qt.UserRole), "r", encoding="utf-8-sig") as f:
                 template = json.load(f).get("target_root", "")
             if not template: return fallback
             args = [self.txt_arg1.text().split(",")[0].strip() if target_arg_index != 1 else "", self.txt_arg2.text().strip() if target_arg_index != 2 else "", self.txt_arg3.text().strip() if target_arg_index != 3 else ""]
             resolved = os.path.normpath(self.replace_placeholders(template, args))
-            if any(p in resolved for p in ["{M}", "{S1}", "{S2}", "None", "."]): return fallback
+            if resolved in ["", ".", "None"] or any(p in resolved for p in ["{M}", "{S1}", "{S2}"]): return fallback
             while resolved and not os.path.exists(resolved): resolved = os.path.dirname(resolved)
             return resolved if resolved and os.path.isdir(resolved) else fallback
         except Exception: return fallback
@@ -310,7 +310,7 @@ class TripleStagePatchManager(QMainWindow):
     def browse_recipe_dir(self):
         current_dir = self.txt_recipe_dir.text().strip()
         if not current_dir or not os.path.isdir(current_dir):
-            current_dir = ""
+            current_dir = app_path("Recipe")
         dir_path = QFileDialog.getExistingDirectory(self, "レシピ保存先フォルダ選択", current_dir)
         if dir_path:
             self.txt_recipe_dir.setText(os.path.normpath(dir_path))
