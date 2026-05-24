@@ -123,8 +123,12 @@ class TripleStagePatchManager(QMainWindow):
         btn_recipe_dir = QPushButton("開く")
         btn_recipe_dir.setFixedWidth(80)
         btn_recipe_dir.clicked.connect(self.browse_recipe_dir)
+        btn_reload_recipes = QPushButton("更新")
+        btn_reload_recipes.setFixedWidth(80)
+        btn_reload_recipes.clicked.connect(self.reload_recipes_list)
         recipe_dir_picker.addWidget(self.txt_recipe_dir)
         recipe_dir_picker.addWidget(btn_recipe_dir)
+        recipe_dir_picker.addWidget(btn_reload_recipes)
         recipe_nav_layout.addLayout(recipe_dir_picker)
 
         lists_layout = QHBoxLayout()
