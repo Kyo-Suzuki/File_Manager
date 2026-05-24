@@ -382,7 +382,7 @@ class TripleStagePatchManager(QMainWindow):
             if file.endswith(".json"):
                 full_path = os.path.join(recipe_dir, file)
                 try:
-                    with open(full_path, "r", encoding="utf-8") as f:
+                    with open(full_path, "r", encoding="utf-8-sig") as f:
                         recipe_data = json.load(f)
                         recipe_name = recipe_data.get("recipe_name")
                         if not recipe_name:
