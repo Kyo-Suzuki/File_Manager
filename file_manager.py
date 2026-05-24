@@ -50,7 +50,7 @@ class TripleStagePatchManager(QMainWindow):
         # バージョン情報の読み込み
         self.VERSION = ""
         try:
-            with open(resource_path("version.json"), "r", encoding="utf-8") as f:
+            with open(resource_path("version.json"), "r", encoding="utf-8-sig") as f:
                 data = json.load(f)
                 self.VERSION = data.get("version", "")
         except Exception:
@@ -263,7 +263,7 @@ class TripleStagePatchManager(QMainWindow):
     def load_settings(self):
         if os.path.exists(self.SETTINGS_FILE):
             try:
-                with open(self.SETTINGS_FILE, "r", encoding="utf-8") as f:
+                with open(self.SETTINGS_FILE, "r", encoding="utf-8-sig") as f:
                     settings = json.load(f)
                 recipe_dir = settings.get("recipe_dir", "")
                 if recipe_dir and os.path.exists(recipe_dir):
@@ -531,9 +531,9 @@ class TripleStagePatchManager(QMainWindow):
             return
             
         try:
-            with open(selected_recipes[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
+            with open(selected_recipes[0].data(Qt.UserRole), "r", encoding="utf-8-sig") as f:
                 name = json.load(f).get("recipe_name")
-            with open(self.master_meta_file, "r", encoding="utf-8") as f:
+            with open(self.master_meta_file, "r", encoding="utf-8-sig") as f:
                 history = json.load(f).get("recipes", {}).get(name, {}).get("history", {})
 
             if len(items) == 1:
@@ -569,9 +569,9 @@ class TripleStagePatchManager(QMainWindow):
         selected = self.lst_recipes.selectedItems()
         if not selected or not os.path.exists(self.master_meta_file): return
         try:
-            with open(selected[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
+            with open(selected[0].data(Qt.UserRole), "r", encoding="utf-8-sig") as f:
                 name = json.load(f).get("recipe_name")
-            with open(self.master_meta_file, "r", encoding="utf-8") as f:
+            with open(self.master_meta_file, "r", encoding="utf-8-sig") as f:
                 history = json.load(f).get("recipes", {}).get(name, {}).get("history", {})
             for h_id, entry in sorted(history.items(), reverse=True):
                 widget = QWidget()
@@ -648,7 +648,7 @@ class TripleStagePatchManager(QMainWindow):
 
     def save_master_metadata(self, master):
         if master.get("recipes"):
-            with open(self.master_meta_file, "w", encoding="utf-8") as f:
+            with open(self.master_meta_file, "w", encoding="utf-8-sig") as f:
                 json.dump(master, f, ensure_ascii=False, indent=2)
             return False
 
@@ -827,7 +827,7 @@ class TripleStagePatchManager(QMainWindow):
                 return
 
             if os.path.exists(self.master_meta_file):
-                with open(self.master_meta_file, "r", encoding="utf-8") as f:
+                with open(self.master_meta_file, "r", encoding="utf-8-sig") as f:
                     master = json.load(f)
             else:
                 master = {"recipes": {}}
@@ -1091,11 +1091,11 @@ class TripleStagePatchManager(QMainWindow):
         if not selected_recipes:
             return
             
-        with open(selected_recipes[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
+        with open(selected_recipes[0].data(Qt.UserRole), "r", encoding="utf-8-sig") as f:
             name = json.load(f).get("recipe_name")
             
         try:
-            with open(self.master_meta_file, "r", encoding="utf-8") as f:
+            with open(self.master_meta_file, "r", encoding="utf-8-sig") as f:
                 master = json.load(f)
             
             success_count = 0
@@ -1121,7 +1121,7 @@ class TripleStagePatchManager(QMainWindow):
         if not selected_recipes or not os.path.exists(self.master_meta_file):
             QMessageBox.warning(self, "復元不可", "管理データが見つかりません。")
             return
-        with open(selected_recipes[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
+        with open(selected_recipes[0].data(Qt.UserRole), "r", encoding="utf-8-sig") as f:
             name = json.load(f).get("recipe_name")
         if not name:
             QMessageBox.warning(self, "復元不可", "レシピ名が取得できません。")
@@ -1132,7 +1132,7 @@ class TripleStagePatchManager(QMainWindow):
         self.log("----------------------------------------")
         self.log(f"レシピ {name} の全復元処理を開始...")
         try:
-            with open(self.master_meta_file, "r", encoding="utf-8") as f:
+            with open(self.master_meta_file, "r", encoding="utf-8-sig") as f:
                 master = json.load(f)
             recipe_entry = master["recipes"].get(name, {})
             target_histories_by_root = {}
