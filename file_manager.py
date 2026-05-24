@@ -406,11 +406,11 @@ class TripleStagePatchManager(QMainWindow):
             path = selected[0].data(Qt.UserRole)
             self.log(f"選択中のレシピ: {selected[0].text()}")
             try:
-                with open(path, "r", encoding="utf-8") as f:
+                with open(path, "r", encoding="utf-8-sig") as f:
                     data = json.load(f)
                 self.print_recipe_summary(data)
             except Exception as e:
-                self.log(f"レシピ読み込みエラー: {str(e)}")
+                self.log(f"レシピ詳細の読み込みに失敗しました: {str(e)}")
             self.resolve_target_path()
             self.reload_history_list()
 
