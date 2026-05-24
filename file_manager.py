@@ -801,7 +801,7 @@ class TripleStagePatchManager(QMainWindow):
             return
         recipe_path = selected[0].data(Qt.UserRole)
         try:
-            with open(recipe_path, "r", encoding="utf-8") as f:
+            with open(recipe_path, "r", encoding="utf-8-sig") as f:
                 raw = f.read()
             data = json.loads(raw)
             name = data.get("recipe_name")
