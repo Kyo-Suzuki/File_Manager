@@ -425,7 +425,7 @@ class TripleStagePatchManager(QMainWindow):
                 getattr(self, f"btn_file{i}").setEnabled(False)
             return
         try:
-            with open(selected[0].data(Qt.UserRole), "r", encoding="utf-8") as f:
+            with open(selected[0].data(Qt.UserRole), "r", encoding="utf-8-sig") as f:
                 raw = f.read()
             for i, tag in enumerate(["{M}", "{S1}", "{S2}"], 1):
                 has = tag in raw
