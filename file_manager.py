@@ -338,7 +338,9 @@ class TripleStagePatchManager(QMainWindow):
         if choice == self.TARGET_SELECT_FILE:
             files, _ = QFileDialog.getOpenFileNames(self, "ファイル選択", start_dir)
             if files:
-                self.txt_arg1.setText(",".join([os.path.normpath(p) for p in files]))
+                new_paths = ",".join([os.path.normpath(p) for p in files])
+                current = self.txt_arg1.text().strip()
+                self.txt_arg1.setText(f"{current},{new_paths}" if current else new_paths)
         elif choice == self.TARGET_SELECT_FOLDER:
             dir_path = QFileDialog.getExistingDirectory(self, "フォルダ選択", start_dir)
             if dir_path:
