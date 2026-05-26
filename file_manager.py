@@ -1001,7 +1001,7 @@ class TripleStagePatchManager(QMainWindow):
                             used_enc = encoding
                             for enc in [encoding, "utf-8-sig", "utf-16", "shift_jis"]:
                                 try:
-                                    with open(t_path, "r", encoding=enc) as f:
+                                    with open(t_path, "r", encoding=enc, newline="") as f:
                                         content = f.read()
                                     used_enc = enc
                                     break
@@ -1037,7 +1037,7 @@ class TripleStagePatchManager(QMainWindow):
                             used_enc = encoding
                             for enc in [encoding, "utf-8-sig", "utf-16", "shift_jis"]:
                                 try:
-                                    with open(t_path, "r", encoding=enc) as f:
+                                    with open(t_path, "r", encoding=enc, newline="") as f:
                                         content = f.read()
                                     used_enc = enc
                                     break
@@ -1049,8 +1049,9 @@ class TripleStagePatchManager(QMainWindow):
 
                             # 追記処理 (メモリ上で結合)
                             append_text = step.get("text", "")
-                            if content and not content.endswith("\n"):
-                                content += "\n"
+                            eol = "\r\n" if "\r\n" in content else "\n"
+                            if content and not content.endswith(eol):
+                                content += eol
                             content += append_text
 
                             with open(t_path, "w", encoding=used_enc, newline="") as f:
