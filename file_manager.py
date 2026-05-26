@@ -60,7 +60,7 @@ class TripleStagePatchManager(QMainWindow):
         if self.VERSION:
             title += f" v{self.VERSION}"
         self.setWindowTitle(title)
-        self.resize(1400, 900)
+        self.resize(1600, 900)
         
         # 設定ファイルのパス (実行ファイルと同じフォルダ)
         self.SETTINGS_FILE = app_path("settings.json")
@@ -377,6 +377,12 @@ class TripleStagePatchManager(QMainWindow):
                 self.txt_arg3.setText(os.path.normpath(dir_path))
 
     def reload_recipes_list(self):
+        # 現在の選択状態（レシピのパス）を記憶
+        current_selection = ""
+        selected = self.lst_recipes.selectedItems()
+        if selected:
+            current_selection = selected[0].data(Qt.UserRole)
+
         self.lst_recipes.clear()
         self.lst_history.clear()
         self.txt_target.clear()
@@ -398,6 +404,16 @@ class TripleStagePatchManager(QMainWindow):
                 item = QListWidgetItem(display_name)
                 item.setData(Qt.UserRole, full_path)
                 self.lst_recipes.addItem(item)
+        
+        # 記憶していたレシピを再選択
+        if current_selection:
+            for i in range(self.lst_recipes.count()):
+                item = self.lst_recipes.item(i)
+                if item.data(Qt.UserRole) == current_selection:
+                    item.setSelected(True)
+                    self.lst_recipes.scrollToItem(item)
+                    break
+
         self.log(f"レシピを {self.lst_recipes.count()} 件読み込みました。")
 
     def on_recipe_selected(self):
