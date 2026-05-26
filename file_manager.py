@@ -609,15 +609,15 @@ class TripleStagePatchManager(QMainWindow):
                 if args_list:
                     # メイン引数を取得
                     main_arg = self.format_history_argument(args_list[0]) if len(args_list) > 0 else ""
-                    # サブ引数を取得して結合
+                    # サブ引数を取得
                     subs = [self.format_history_argument(args_list[i]) for i in range(1, len(args_list)) if str(args_list[i] or "").strip()]
                     
                     if not main_arg.strip():
                         display_text = "引数なし"
                     else:
                         display_text = main_arg
-                        if subs:
-                            display_text += f" ({', '.join(subs)})"
+                        for s in subs:
+                            display_text += f"({s})"
                 else:
                     raw_argument = str(entry.get("argument") or "")
                     parts = [p.strip() for p in raw_argument.split(",") if p.strip()]
@@ -627,8 +627,8 @@ class TripleStagePatchManager(QMainWindow):
                         main_arg = self.format_history_argument(parts[0])
                         subs = [self.format_history_argument(p) for p in parts[1:]]
                         display_text = main_arg
-                        if subs:
-                            display_text += f" ({', '.join(subs)})"
+                        for s in subs:
+                            display_text += f"({s})"
                 
                 lbl_arg = QLabel(display_text)
                 lbl_arg.setStyleSheet("font-weight: bold;")
