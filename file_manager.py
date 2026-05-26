@@ -227,6 +227,14 @@ class TripleStagePatchManager(QMainWindow):
         self.btn_file1.clicked.connect(self.browse_arg1_files)
         self.btn_file2.clicked.connect(self.browse_arg2_file)
         self.btn_file3.clicked.connect(self.browse_arg3_file)
+
+        # タブ移動順序の設定
+        self.setTabOrder(self.txt_arg1, self.txt_arg2)
+        self.setTabOrder(self.txt_arg2, self.txt_arg3)
+        self.setTabOrder(self.txt_arg3, self.btn_file1)
+        self.setTabOrder(self.btn_file1, self.btn_file2)
+        self.setTabOrder(self.btn_file2, self.btn_file3)
+
         right_column.addWidget(arg_group)
 
         self.txt_target = QLineEdit()
