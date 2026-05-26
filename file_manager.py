@@ -605,6 +605,14 @@ class TripleStagePatchManager(QMainWindow):
                 layout = QVBoxLayout(widget)
                 layout.setContentsMargins(10, 4, 10, 4)
                 layout.setSpacing(0)
+
+                # バックアップの存在チェック（赤字判定用）
+                backup_missing = False
+                for b_path in (entry.get("backups") or {}).values():
+                    if b_path != "__NEW_FILE__" and not os.path.exists(b_path):
+                        backup_missing = True
+                        break
+
                 args_list = entry.get("args_list", [])
                 if args_list:
                     # メイン引数を取得
@@ -633,7 +641,10 @@ class TripleStagePatchManager(QMainWindow):
                 lbl_arg = QLabel(display_text)
                 lbl_arg.setStyleSheet("font-weight: bold;")
                 lbl_target = QLabel(f"場所: {entry.get('target_root')}")
-                lbl_target.setStyleSheet("font-size: 10px; color: #007bff;")
+                if backup_missing:
+                    lbl_target.setStyleSheet("font-size: 10px; color: #dc3545;")
+                else:
+                    lbl_target.setStyleSheet("font-size: 10px; color: #007bff;")
                 lbl_id = QLabel(h_id)
                 lbl_id.setStyleSheet("font-size: 9px; color: #888; margin-top: -8px;")
                 layout.addWidget(lbl_arg); layout.addWidget(lbl_target); layout.addWidget(lbl_id)
