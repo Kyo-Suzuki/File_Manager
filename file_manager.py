@@ -454,7 +454,10 @@ class TripleStagePatchManager(QMainWindow):
             with open(selected[0].data(Qt.UserRole), "r", encoding="utf-8-sig") as f:
                 raw = f.read()
             for i, tag in enumerate(["{M}", "{S1}", "{S2}"], 1):
-                has = tag in raw
+                # {S1} などの基本タグか、{S1[1]} などのインデックス指定タグが含まれているかチェック
+                pattern = rf"\{{{tag}(?:\[\d+\])?\}}"
+                has = bool(re.search(pattern, raw))
+                
                 txt_field = getattr(self, f"txt_arg{i}")
                 if not has:
                     txt_field.clear()
@@ -471,9 +474,17 @@ class TripleStagePatchManager(QMainWindow):
     def print_recipe_summary(self, recipe_data):
         def highlight_args(text):
             text = str(text)
+            # {M}, {S1}, {S2} の基本ハイライト
             text = text.replace("{M}", '<b style="color: #007bff;">{M}</b>')
             text = text.replace("{S1}", '<b style="color: #007bff;">{S1}</b>')
             text = text.replace("{S2}", '<b style="color: #007bff;">{S2}</b>')
+            
+            # {S1[n]}, {S2[n]} のハイライト対応
+            def replacer(match):
+                return f'<b style="color: #007bff;">{match.group(0)}</b>'
+            
+            # 数字のみを対象にハイライト
+            text = re.sub(r"\{(S1|S2)\[(\d+)\]\}", replacer, text)
             return text
 
         def format_action(i, name, backup=True):
@@ -661,7 +672,35 @@ class TripleStagePatchManager(QMainWindow):
 
     def replace_placeholders(self, t, args):
         padded = list(args) + [""] * (3 - len(args))
-        return t.replace("{M}", padded[0]).replace("{S1}", padded[1]).replace("{S2}", padded[2])
+        
+        def replacer(match):
+            tag = match.group(1)  # S1 or S2
+            idx_str = match.group(2)
+            
+            # S1 or S2
+            arg_idx = 1 if tag == "S1" else 2
+            val = padded[arg_idx]
+            
+            try:
+                idx = int(idx_str)
+                if idx <= 0:
+                    return match.group(0)  # [0]などは無視
+                
+                parts = [v.strip() for v in val.split(",") if v.strip()]
+                if idx > len(parts):
+                    raise ValueError(f"サブ引数 {tag} のインデックス指定が範囲外です (指定: {idx}, 実際: {len(parts)})")
+                return parts[idx - 1]
+            except (ValueError, TypeError) as e:
+                if isinstance(e, ValueError) and "インデックス指定が範囲外" in str(e):
+                    raise e
+                return match.group(0) # 数字以外などは無視
+
+        # 先に {S1[n]} {S2[n]} を処理
+        res = re.sub(r"\{(S1|S2)\[(\d+)\]\}", replacer, t)
+        
+        # 次に通常の {M}, {S1}, {S2} を処理
+        res = res.replace("{M}", padded[0]).replace("{S1}", padded[1]).replace("{S2}", padded[2])
+        return res
 
     def prune_recipe_metadata(self, master, recipe_name):
         recipes = master.get("recipes", {})
