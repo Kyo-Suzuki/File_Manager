@@ -1136,7 +1136,8 @@ class TripleStagePatchManager(QMainWindow):
                     
                     try:
                         # 物理的な復旧処理の共通呼び出し
-                        self.restore_affected_files(target, list(history_backups.keys()), history_backups)
+                        # バックアップの有無に関わらず、操作した全ファイルを逆順(最新から)でチェック
+                        self.restore_affected_files(target, list(dict.fromkeys(reversed(affected))), history_backups)
                         
                         # initial_backups の後始末 (この回で新しく作ったバックアップを消す)
                         for backup_target, rel in reversed(new_backup_keys):
