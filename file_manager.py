@@ -453,9 +453,10 @@ class TripleStagePatchManager(QMainWindow):
         try:
             with open(selected[0].data(Qt.UserRole), "r", encoding="utf-8-sig") as f:
                 raw = f.read()
-            for i, tag in enumerate(["{M}", "{S1}", "{S2}"], 1):
+            for i, base_tag in enumerate(["M", "S1", "S2"], 1):
                 # {S1} などの基本タグか、{S1[1]} などのインデックス指定タグが含まれているかチェック
-                pattern = rf"\{{{tag}(?:\[\d+\])?\}}"
+                # pattern例: \{{S1(?:\[\d+\])?\}}
+                pattern = rf"\{{{base_tag}(?:\[\d+\])?\}}"
                 has = bool(re.search(pattern, raw))
                 
                 txt_field = getattr(self, f"txt_arg{i}")
