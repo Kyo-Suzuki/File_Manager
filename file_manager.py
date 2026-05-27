@@ -813,6 +813,37 @@ class TripleStagePatchManager(QMainWindow):
         duplicate_ids.sort(reverse=True)
         return duplicate_ids
 
+    def restore_affected_files(self, target, affected_files, backup_map):
+        """物理的なファイル復元処理の共通ロジック"""
+        for rel in affected_files:
+            full = os.path.join(target, rel)
+            bak_path = backup_map.get(rel)
+            
+            if bak_path == "__NEW_FILE__":
+                if os.path.exists(full):
+                    if os.path.isdir(full):
+                        shutil.rmtree(full)
+                    else:
+                        os.remove(full)
+                self.log(f"    - [削除] 新規作成された {rel}")
+            elif bak_path and os.path.exists(bak_path):
+                # 既存の(中途半端な)ファイルを削除してバックアップから書き戻し
+                if os.path.exists(full):
+                    if os.path.isdir(full):
+                        shutil.rmtree(full)
+                    else:
+                        os.remove(full)
+                
+                if os.path.isdir(bak_path):
+                    shutil.copytree(bak_path, full)
+                    # 履歴からの復元の場合はバックアップを消す必要があるが、
+                    # このメソッドは物理操作のみを行い、後始末は呼び出し側に任せる
+                else:
+                    shutil.copy2(bak_path, full)
+                self.log(f"    - [復旧] {rel}")
+            else:
+                self.log(f"    - [スキップ] {rel} (復元手段なし)")
+
     def restore_history_entry(self, master, recipe_name, history_id, log_summary=True):
         recipe_entry = master.get("recipes", {}).get(recipe_name)
         if not recipe_entry:
@@ -830,39 +861,19 @@ class TripleStagePatchManager(QMainWindow):
         self.log(f"履歴 {history_id} の部分復元を開始...")
 
         history_backups = self.get_history_backup_map(recipe_entry, entry)
+        
+        # 物理復元処理の呼び出し
+        self.restore_affected_files(target, entry.get("affected_files", []), history_backups)
+        
+        # 履歴固有の後始末（バックアップファイルの削除など）
         for rel in entry.get("affected_files", []):
-            full = os.path.join(target, rel)
             bak_path = history_backups.get(rel)
-            if bak_path == "__NEW_FILE__":
-                if os.path.exists(full):
-                    if os.path.isdir(full):
-                        shutil.rmtree(full)
-                    else:
-                        os.remove(full)
-                self.log(f"[削除] 新規作成された {rel} を削除しました。")
-            elif bak_path and os.path.exists(bak_path) and os.path.isdir(bak_path):
-                if os.path.exists(full):
-                    if os.path.isdir(full):
-                        shutil.rmtree(full)
-                    else:
-                        os.remove(full)
-                shutil.copytree(bak_path, full)
-                shutil.rmtree(bak_path)
-                self.cleanup_missing_backup_reference(recipe_entry, target, rel)
-                self.log(f"[復旧] {rel} を元に戻し、バックアップを削除しました。")
-            elif bak_path and os.path.exists(bak_path):
-                if os.path.exists(full):
-                    if os.path.isdir(full):
-                        shutil.rmtree(full)
-                    else:
-                        os.remove(full)
-                shutil.copy2(bak_path, full)
-                os.remove(bak_path)
-                self.cleanup_missing_backup_reference(recipe_entry, target, rel)
-                self.log(f"[復旧] {rel} を元に戻し、バックアップを削除しました。")
-            else:
-                self.cleanup_missing_backup_reference(recipe_entry, target, rel)
-                self.log(f"[スキップ] {rel} (バックアップ未作成のためそのまま維持)")
+            if bak_path and bak_path != "__NEW_FILE__" and os.path.exists(bak_path):
+                if os.path.isdir(bak_path):
+                    shutil.rmtree(bak_path)
+                else:
+                    os.remove(bak_path)
+            self.cleanup_missing_backup_reference(recipe_entry, target, rel)
 
         recipe_entry["history"].pop(history_id, None)
         self.prune_recipe_metadata(master, recipe_name)
@@ -1120,18 +1131,30 @@ class TripleStagePatchManager(QMainWindow):
                     self.log(f"➔ [{v1 or '個別適用'}] パッチ適用完了。")
                     success_count += 1
                 except Exception as e_inner:
-                    for backup_target, rel in reversed(new_backup_keys):
-                        bak_map = recipe_entry.get("initial_backups", {}).get(backup_target, {})
-                        bak_path = bak_map.get(rel)
-                        if bak_path and os.path.exists(bak_path):
-                            if os.path.isdir(bak_path):
-                                shutil.rmtree(bak_path)
-                            else:
-                                os.remove(bak_path)
-                        bak_map.pop(rel, None)
-                        if not bak_map:
-                            recipe_entry.get("initial_backups", {}).pop(backup_target, None)
                     self.log(f"❌ エラー [{v1 or '個別適用'}]: {str(e_inner)}")
+                    self.log(f"  [復旧中] 失敗したため、この回の変更を可能な限り元に戻します...")
+                    
+                    try:
+                        # 物理的な復旧処理の共通呼び出し
+                        self.restore_affected_files(target, list(history_backups.keys()), history_backups)
+                        
+                        # initial_backups の後始末 (この回で新しく作ったバックアップを消す)
+                        for backup_target, rel in reversed(new_backup_keys):
+                            bak_map = recipe_entry.get("initial_backups", {}).get(backup_target, {})
+                            bak_path = bak_map.get(rel)
+                            if bak_path and os.path.exists(bak_path):
+                                if os.path.isdir(bak_path):
+                                    shutil.rmtree(bak_path)
+                                else:
+                                    os.remove(bak_path)
+                            bak_map.pop(rel, None)
+                            if not bak_map:
+                                recipe_entry.get("initial_backups", {}).pop(backup_target, None)
+                        
+                        self.log(f"  [復旧完了] ターゲットの状態を可能な限り戻しました。")
+                    except Exception as e_rollback:
+                        self.log(f"⚠️ 復旧中にさらなるエラーが発生しました: {str(e_rollback)}")
+
                     failures.append((v1 or "個別適用", str(e_inner)))
 
             self.prune_recipe_metadata(master, name)
