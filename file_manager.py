@@ -1007,7 +1007,14 @@ class TripleStagePatchManager(QMainWindow):
                             
                             is_new = not os.path.exists(dest)
                             os.makedirs(os.path.dirname(dest), exist_ok=True)
-                            shutil.copy2(src, dest)
+                            
+                            if os.path.isdir(src):
+                                # フォルダの場合はマージコピー (既存を消さない)
+                                shutil.copytree(src, dest, dirs_exist_ok=True)
+                            else:
+                                # ファイルの場合は通常の上書きコピー
+                                shutil.copy2(src, dest)
+                                
                             rel_dest = step.get("destination_relative")
                             affected.append(rel_dest)
                             if is_new:
