@@ -515,7 +515,7 @@ class TripleStagePatchManager(QMainWindow):
                 action = step.get("action")
                 backup = step.get("backup", True)
 
-                if action == "copy_directory":
+                if action == "sync_directory":
                     src = step.get("source") or step.get("source_relative", "")
                     dst = step.get("destination_relative", "")
                     summary_lines.append(f" {format_action(i, 'フォルダ同期', backup)} {highlight_args(src)} ➔ {highlight_args(dst)}")

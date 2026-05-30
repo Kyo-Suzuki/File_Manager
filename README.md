@@ -74,12 +74,12 @@ python file_manager.py
 
 ## 3. 実行ステップの定義 (Steps)
 
-### A. ディレクトリ同期 (`copy_directory`)
-指定したディレクトリ構造をターゲットへ物理コピー（同期）します。
+### A. ディレクトリ同期 (`sync_directory`)
+指定したディレクトリ構造をターゲットへ物理コピー（同期）します。**コピー先の既存フォルダは一度削除され、ソースと完全に一致した状態になります。**
 
 ```json
 {
-  "action": "copy_directory",
+  "action": "sync_directory",
   "source": "E:/Assets/Train_Data",
   "destination_relative": "Vehicle",
   "backup": false
@@ -89,8 +89,12 @@ python file_manager.py
 *   **destination_relative**: 展開先の相対パス。既存データは削除され、ソースと完全に一致させます。
 *   **backup**: `true` の場合、上書き前に既存フォルダを `.orig_dir` として退避します。
 
-### B. ファイルコピー (`copy_file`)
-特定のファイルを1つだけコピーします。
+### B. ファイル/フォルダのコピー (`copy_file`)
+特定のファイルまたはフォルダを1つだけコピーします。
+
+*   **sync_directory との違い**: 
+    *   `sync_directory` はコピー先を一度削除しますが、`copy_file` でフォルダを指定した場合は**既存のファイルを消さずに上書き・追加コピー**を行います。
+    *   「中身をマージしたい」場合はこちらを使用してください。
 
 ```json
 {
