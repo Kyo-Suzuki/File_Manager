@@ -31,13 +31,14 @@ Repository/
 ```json
 {
     "version": "1.0.0",
+    "build": 0,
     "company": "Your Company Name",
     "copyright": "Copyright (C) 2026 Your Name",
     "description": "App Description"
 }
 ```
 
-アプリのバージョンによってversionを書き換えます。
+アプリのバージョンによってversionを書き換え、ビルドごとにbuild番号をカウントアップします（build番号はexeのプロパティ詳細でのみ確認可能です）。
 
 ---
 
@@ -86,9 +87,11 @@ def create_version_info():
         data = json.load(f)
 
     version = data['version']
+    build_num = data.get('build', 0)
     ver_parts = version.split('.')
-    while len(ver_parts) < 4: ver_parts.append('0')
-    ver_tuple = tuple(map(int, ver_parts[:4]))
+    while len(ver_parts) < 3: ver_parts.append('0')
+    ver_tuple = (int(ver_parts[0]), int(ver_parts[1]), int(ver_parts[2]), int(build_num))
+    ver_str = f"{version}.{build_num}"
     
     info = f"""
 VSVersionInfo(
@@ -101,12 +104,12 @@ VSVersionInfo(
       StringTable('040904B0', [
         StringStruct('CompanyName', r'{data["company"]}'),
         StringStruct('FileDescription', r'{data["description"]}'),
-        StringStruct('FileVersion', r'{version}'),
+        StringStruct('FileVersion', r'{ver_str}'),
         StringStruct('InternalName', 'App_Name'),
         StringStruct('LegalCopyright', r'{data["copyright"]}'),
         StringStruct('OriginalFilename', 'App_Name.exe'),
         StringStruct('ProductName', r'{data["description"]}'),
-        StringStruct('ProductVersion', r'{version}')])
+        StringStruct('ProductVersion', r'{ver_str}')])
       ]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]
@@ -209,3 +212,4 @@ __pycache__/     # Pythonキャッシュ
 ```
 
 これらのディレクトリを含めないことで、リポジトリの肥大化を防ぎ、常にクリーンな状態を保つことができます。
+つことができます。

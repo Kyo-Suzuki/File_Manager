@@ -13,13 +13,16 @@ def create_version_info():
         data = json.load(f)
 
     version = data['version']
-    # バージョン文字列をタプルに変換 (1.0.0 -> (1, 0, 0, 0))
-    ver_parts = version.split('.')
-    while len(ver_parts) < 4:
-        ver_parts.append('0')
-    ver_tuple = tuple(map(int, ver_parts[:4]))
+    build_num = data.get('build', 0)
     
-    ver_str = version
+    # バージョン文字列をタプルに変換 (1.0.0, build: 45 -> (1, 0, 0, 45))
+    ver_parts = version.split('.')
+    while len(ver_parts) < 3:
+        ver_parts.append('0')
+    ver_tuple = (int(ver_parts[0]), int(ver_parts[1]), int(ver_parts[2]), int(build_num))
+    
+    # ファイルバージョン文字列 (例: 1.0.0.45)
+    ver_str = f"{version}.{build_num}"
     company = data['company']
     copyright = data['copyright']
     description = data['description']
