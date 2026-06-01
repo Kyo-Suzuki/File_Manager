@@ -876,6 +876,32 @@ class TripleStagePatchManager(QMainWindow):
             self.cleanup_missing_backup_reference(recipe_entry, target, rel)
 
         recipe_entry["history"].pop(history_id, None)
+
+        # 【追加】他の履歴で使われていないバックアップを initial_backups から削除
+        target_backups = recipe_entry.get("initial_backups", {}).get(target, {})
+        if target_backups:
+            # 現在残っている全履歴で使用されているバックアップを収集
+            still_used_backups = set()
+            for h_id, h_ent in recipe_entry.get("history", {}).items():
+                if h_ent.get("target_root") == target:
+                    for bak_path in (h_ent.get("backups") or {}).values():
+                        if bak_path and bak_path != "__NEW_FILE__":
+                            still_used_backups.add(os.path.normpath(bak_path))
+            
+            # どの履歴からも使われなくなったバックアップを削除
+            for rel, bak_path in list(target_backups.items()):
+                norm_bak = os.path.normpath(bak_path)
+                if norm_bak not in still_used_backups:
+                    if os.path.exists(bak_path):
+                        if os.path.isdir(bak_path):
+                            shutil.rmtree(bak_path)
+                        else:
+                            os.remove(bak_path)
+                    target_backups.pop(rel, None)
+            
+            if not target_backups:
+                recipe_entry.get("initial_backups", {}).pop(target, None)
+
         self.prune_recipe_metadata(master, recipe_name)
 
         if log_summary:
