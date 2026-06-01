@@ -900,7 +900,7 @@ class TripleStagePatchManager(QMainWindow):
             has_s1 = "{S1}" in raw
             has_s2 = "{S2}" in raw
 
-            val1_list = [v.strip() for v in self.txt_arg1.text().split(",") if v.strip()] or [""]
+            val1_list = [v.strip() for v in self.txt_arg1.text().split(",")] or [""]
             val2 = self.txt_arg2.text().strip()
             val3 = self.txt_arg3.text().strip()
 
@@ -1302,3 +1302,4 @@ if __name__ == "__main__":
     window = TripleStagePatchManager()
     window.show()
     sys.exit(app.exec())
+())
