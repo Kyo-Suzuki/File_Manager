@@ -1081,20 +1081,29 @@ class TripleStagePatchManager(QMainWindow):
                                 raise ValueError(f"ファイルの読み込みに失敗しました (対応外の文字コード): {rel_target}")
 
                             original_content = content
+                            any_match = False
                             for f_s, r_s in step.get("replacements", []):
                                 if step.get("regex"):
-                                    content = re.sub(f_s, r_s, content)
+                                    content, count = re.subn(f_s, r_s, content)
+                                    if count > 0:
+                                        any_match = True
                                 else:
-                                    content = content.replace(f_s, r_s)
-                            
-                            if content == original_content:
+                                    count = content.count(f_s)
+                                    if count > 0:
+                                        any_match = True
+                                        content = content.replace(f_s, r_s)
+
+                            if not any_match:
                                 first_f_s = step.get("replacements", [[""]])[0][0]
                                 raise ValueError(f"置換対象不在: '{first_f_s}' ({rel_target})")
 
-                            with open(t_path, "w", encoding=used_enc, newline="") as f:
-                                f.write(content)
-                            affected.append(rel_target)
-                            self.log(f"  [置換] {rel_target} 完了 ({used_enc})")
+                            if content == original_content:
+                                self.log(f"  ⚠️ [スキップ] すでに適用済み(内容に変更なし): ({rel_target})")
+                            else:
+                                with open(t_path, "w", encoding=used_enc, newline="") as f:
+                                    f.write(content)
+                                affected.append(rel_target)
+                                self.log(f"  [置換] {rel_target} 完了 ({used_enc})")
                         elif act == "text_append":
                             rel_target = step.get("target_file")
                             t_path = os.path.join(target, rel_target)
