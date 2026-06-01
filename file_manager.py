@@ -1302,4 +1302,3 @@ if __name__ == "__main__":
     window = TripleStagePatchManager()
     window.show()
     sys.exit(app.exec())
-())
