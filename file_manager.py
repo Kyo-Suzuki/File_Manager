@@ -687,7 +687,7 @@ class TripleStagePatchManager(QMainWindow):
                 if idx <= 0:
                     return match.group(0)  # [0]などは無視
                 
-                parts = [v.strip() for v in val.split(",") if v.strip()]
+                parts = [v.strip() for v in val.split(",")]
                 if idx > len(parts):
                     raise ValueError(f"サブ引数 {tag} のインデックス指定が範囲外です (指定: {idx}, 実際: {len(parts)})")
                 return parts[idx - 1]
